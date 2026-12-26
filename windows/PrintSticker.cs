@@ -757,8 +757,15 @@ partial class Sticker : Form {
    return new Bitmap(im);
   }
  }
- static bool Transparent(Bitmap img){
-  return img.GetPixel(0,0).A<10&&img.GetPixel(img.Width-1,img.Height-1).A<10;
+ static bool SolidSilhouette(Bitmap img){
+  if(img.GetPixel(0,0).A>=10||img.GetPixel(img.Width-1,img.Height-1).A>=10)return false;
+  // Solid turns all opaque pixels black, including lettering inside a logo.
+  for(int y=0;y<img.Height;y+=Math.Max(1,img.Height/150))
+   for(int x=0;x<img.Width;x+=Math.Max(1,img.Width/150)){
+    Color c=img.GetPixel(x,y);
+    if(c.A>=128&&c.R>220&&c.G>220&&c.B>220)return false;
+   }
+  return true;
  }
 
  static readonly Color navy=Color.FromArgb(20,36,58),blue=Color.FromArgb(16,99,207),muted=Color.FromArgb(78,96,119),pale=Color.FromArgb(234,240,248);
@@ -813,7 +820,7 @@ partial class Sticker : Form {
  }
  void SetImage(Bitmap im,string title){
   moveX=moveY=0;turns=0;inverted=false;last=null;if(source!=null)source.Dispose();source=im;loading=true;
-  fileName.Text=title;Style(Transparent(im)?1:0);size.Value=100;tone.Value=155;count.Value=1;
+  fileName.Text=title;Style(SolidSilhouette(im)?1:0);size.Value=100;tone.Value=155;count.Value=1;
   loading=false;rotate.Enabled=true;RefreshImage();ResetHistory();
  }
  void Choose(string path){
@@ -931,11 +938,31 @@ partial class Sticker : Form {
   Txt(edits,"Adjust image",18,4,120,36,13,navy,true);
   undo=Btn(edits,"Undo",142,6,60,33,delegate{Travel(false);});
   redo=Btn(edits,"Redo",208,6,60,33,delegate{Travel(true);});
-  Txt(edits,"Image style",20,47,170,24,10,navy,true);
-  styles[0]=Btn(edits,"B && W",20,74,56,32,delegate{Style(0);});
-  styles[1]=Btn(edits,"Solid",80,74,56,32,delegate{Style(1);});
-  styles[2]=Btn(edits,"Photo",140,74,56,32,delegate{Style(2);});
-  invert=Btn(edits,"Invert",204,74,64,32,delegate{inverted=!inverted;RefreshImage();});
+
+  styles[0]=Btn(edits,"B && W",20,47,56,61,delegate{Style(0);});
+  styles[1]=Btn(edits,"Solid",80,47,56,61,delegate{Style(1);});
+  styles[2]=Btn(edits,"Photo",140,47,56,61,delegate{Style(2);});
+  invert=Btn(edits,"Invert",204,47,64,61,delegate{inverted=!inverted;RefreshImage();});
+  for(int i=0;i<4;i++){
+   int kind=i;Button choice=i==3?invert:styles[i];
+   choice.TextAlign=ContentAlignment.BottomCenter;choice.Padding=new Padding(0,0,0,4);
+   choice.Paint+=delegate(object sender,PaintEventArgs e){
+    var g=e.Graphics;int x=choice.Width/2-14;
+    using(var brush=new SolidBrush(choice.ForeColor)){
+     if(kind==0||kind==1){
+      g.FillEllipse(brush,x+2,8,24,24);
+      if(kind==0)using(var cut=new SolidBrush(choice.BackColor))g.FillEllipse(cut,x+8,14,12,12);
+     }else if(kind==2){
+      for(int col=0;col<6;col++)for(int row=0;row<5;row++){
+       int side=1+(col+1)/2;g.FillRectangle(brush,x+col*5,9+row*5,side,side);
+      }
+     }else{
+      using(var pen=new Pen(choice.ForeColor,2))g.DrawEllipse(pen,x+3,9,22,22);
+      g.FillPie(brush,x+3,9,22,22,inverted?90:-90,180);
+     }
+    }
+   };
+  }
   tips.SetToolTip(invert,"Swap black and white");HistoryButtons();
 
   Txt(edits,"Darkness",20,114,140,24,10,navy,true);level=Txt(edits,"155",202,114,66,24,10,blue,true);level.TextAlign=ContentAlignment.MiddleRight;
@@ -985,6 +1012,7 @@ partial class Sticker : Form {
      if(ui.print.Text!="Print"||ui.print.ForeColor!=Color.White||ui.count.Value!=copies)throw new Exception("Print button");
     }
     for(int i=0;i<3;i++){ui.Style(i);Zpl(ui.label);}
+    using(var logo=new Bitmap(8,8)){logo.SetPixel(3,3,Color.White);if(SolidSilhouette(logo))throw new Exception("White detail lost");}
     Decode(ui.label);
     string initial=Zpl(ui.label);ui.Place(6,5);ui.Record();
     if(initial==Zpl(ui.label)||ui.moveX!=6||ui.moveY!=5)throw new Exception("Position");

@@ -27,7 +27,8 @@ partial class Sticker {
  // Yes = primary action, No = second action. Escape and the close button never start printing.
  DialogResult ChoosePrint(string title,string message,string primary,string second,bool canCancel){
   using(var f=new Form{Text=title,ClientSize=new Size(440,164),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,Font=Font,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false}){
-   Txt(f,message,20,16,400,64,11,navy);
+   Put(f,new PictureBox{Image=label,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.White,BorderStyle=BorderStyle.FixedSingle},20,15,112,68);
+   Txt(f,message,146,8,278,84,10,navy);
    var yes=Btn(f,primary,20,100,190,42,null,true);yes.DialogResult=DialogResult.Yes;
    var no=Btn(f,second,218,100,canCancel?116:202,42,null);no.DialogResult=DialogResult.No;
    if(canCancel){
