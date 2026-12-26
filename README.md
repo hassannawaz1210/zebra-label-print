@@ -13,7 +13,17 @@ These profiles are for two specific stocks. Check dimensions and sensor position
 
 ## Android
 
-Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your printer. The app tries Zebra discovery directly on your local Wi-Fi subnet (up to the local /24) and falls back to broadcast. If discovery fails, enter the address in Settings. A green check means that the printer responded in the last minute. Roll warnings are shown separately. For Bluetooth, pair in Android settings first and allow nearby device access. Select the roll, open an image, drag the image on the white sticker to position it, then print one copy first. The distances below the preview show how far the image moved. **Center** resets the position. Adjusting darkness preserves it. Replacing or rotating the image or switching rolls starts centered. The phone connects directly to the printer. The app checks GitHub for new versions when opened, at most once a day after a successful check. To check immediately, choose **Settings → Check for updates**. Download the APK and confirm the update in Android.
+Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your printer. The app tries Zebra discovery directly on your local Wi-Fi subnet (up to the local /24) and falls back to broadcast. If discovery fails, enter the address in Settings. A green check means that the printer responded in the last minute. Roll warnings are shown separately. For Bluetooth, pair in Android settings first and allow nearby device access.
+
+Select the roll and open an image. The solid outline shows the sticker in the proportions of the selected roll. The dashed blue outline follows the artwork. Neither guide prints.
+
+- Drag to move the image. The distances under the sticker show how far it moved from the center.
+- Pinch or use **Size** to resize the image. Tap the percentage to return to the original fit.
+- Tap **Center** to reset the position while keeping the size. Changing darkness preserves both. A new image, rotation or roll change resets both.
+
+The preview and print job use the same black-and-white image. Print one copy to check the physical alignment before printing a batch.
+
+The phone connects directly to the printer. The app checks GitHub for new versions when opened, at most once a day after a successful check. To check immediately, choose **Settings → Check for updates**. Download the APK and confirm the update in Android.
 
 ## Windows
 
