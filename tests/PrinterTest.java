@@ -21,6 +21,22 @@ public class PrinterTest {
   packet.setPort(9100);verify(!Printer.zebraReply(packet));
   for(boolean small:new boolean[]{true,false}){
    int w=small?240:384,h=small?180:203;
+   int[] artwork=new int[w*h];
+   java.util.Arrays.fill(artwork,0xffffffff);
+   int x=w/2,y=h/2;
+   artwork[y*w+x]=artwork[(y+1)*w+x+1]=0xff000000;
+   Placement pos=new Placement(artwork,w,h);
+   for(int[] shift:new int[][]{{16,-8},{-9,7},{999,999},{-999,-999},{0,0}}){
+    pos.move(shift[0],shift[1]);
+    int tx=Math.max(6,Math.min(w-8,x+shift[0]));
+    int ty=Math.max(6,Math.min(h-8,y+shift[1]));
+    int[] expected=new int[w*h];java.util.Arrays.fill(expected,0xffffffff);
+    expected[ty*w+tx]=expected[(ty+1)*w+tx+1]=0xff000000;
+    verify(java.util.Arrays.equals(expected,pos.pixels));
+    String encoded=Printer.format(pos.pixels,w,h).split("\\^GFA,")[1].split(",")[3];
+    int byteOffset=2*(ty*(w/8)+tx/8);
+    verify(Integer.parseInt(encoded.substring(byteOffset,byteOffset+2),16)==(128>>(tx%8)));
+   }
    int[] pixels=new int[w*h];pixels[0]=0xff000000;
    String job=Printer.format(pixels,w,h);
    verify(job.contains(small?"^FO72,0^GFA,5400,5400,30,80":"^FO0,0^GFA,9744,9744,48,80"));

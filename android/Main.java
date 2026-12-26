@@ -162,11 +162,11 @@ public class Main extends Activity {
   empty.setVisibility(label==null?View.VISIBLE:View.GONE);
   tools.setVisibility(label==null?View.GONE:View.VISIBLE);
   caption.setVisibility(label==null?View.GONE:View.VISIBLE);
-  caption.setText((small?"30 × 22.5 mm":"48 × 25.4 mm")+"  ·  Fitted to your sticker");
+  describePosition();
   GradientDrawable g=shape(label==null?WHITE:PALE,label==null?0:LINE,18);
   if(label==null)g.setStroke(dp(2),0xff8fb4ec,dp(7),dp(5));
-  stage.setBackground(touch(g,0x261560d4));
-  stage.setContentDescription(label==null?"Add label image":"Label preview. Tap to choose a different image");
+  stage.setBackground(label==null?touch(g,0x261560d4):g);
+  stage.setContentDescription(label==null?"Add label image":"Drag to position the image on the sticker");
  }
 
  // ---- Screen ----
@@ -196,7 +196,7 @@ public class Main extends Activity {
   TextView help=text("Tap to choose a picture",14,MUTED,false);help.setGravity(Gravity.CENTER);
   put(prompt,help,-2,-2,0,0,4,0,0);
   empty=prompt;stage.addView(prompt,new FrameLayout.LayoutParams(-1,-1));
-  tap(stage,this::choose);controls.add(stage);
+  tap(stage,()->{if(label==null)choose();});stage.setOnTouchListener(new ImageDrag());controls.add(stage);
   int tall=Math.max(190,Math.min(270,getResources().getConfiguration().screenHeightDp*32/100));
   put(root,stage,-1,tall,0,0,0,0,0);
   caption=text("",13,MUTED,false);caption.setGravity(Gravity.CENTER);put(root,caption,-1,-2,0,0,8,0,0);
@@ -204,7 +204,8 @@ public class Main extends Activity {
   tools=box(false);
   put(tools,tile(Icon.IMAGE,"Replace",true,this::choose),0,-1,1,0,0,4,0);
   put(tools,tile(Icon.ROTATE,"Rotate",true,this::rotate),0,-1,1,4,0,4,0);
-  put(tools,tile(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,4,0,0,0);
+  put(tools,tile(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,4,0,4,0);
+  put(tools,tile(Icon.CENTER,"Center",true,()->position(0,0)),0,-1,1,4,0,0,0);
   put(root,tools,-1,-2,0,0,10,0,0);
 
   put(root,text("Which roll is loaded?",17,NAVY,true),-1,-2,0,0,22,0,0);
@@ -304,7 +305,62 @@ public class Main extends Activity {
   Matrix m=new Matrix();m.postRotate(90);
   source=Bitmap.createBitmap(source,0,0,source.getWidth(),source.getHeight(),m,true);fit();
  }
- void fit(){
+ Placement placement;
+ void position(int x,int y){
+  if(placement==null||busy)return;
+  placement.move(x,y);
+  label.setPixels(placement.pixels,0,placement.width,0,0,placement.width,placement.height);
+  preview.show(label);
+  describePosition();
+ }
+ void describePosition(){
+  if(placement==null)return;
+  String size=small?"30 × 22.5 mm":"48 × 25.4 mm";
+  String hint="Drag to move";
+  int x=placement.x,y=placement.y;
+  if(x!=0||y!=0){
+   hint=String.format(Locale.getDefault(),"%s %.1f mm   %s %.1f mm",
+     x<0?"←":"→",Math.abs(x)/8f,y<0?"↑":"↓",Math.abs(y)/8f);
+  }
+  caption.setText(size+"  ·  "+hint);
+ }
+ final class ImageDrag implements View.OnTouchListener {
+  float downX,downY,scale;
+  int startX,startY;
+  boolean tracking,moved;
+  final int slop=ViewConfiguration.get(Main.this).getScaledTouchSlop();
+  @Override public boolean onTouch(View v,MotionEvent e){
+   if(busy||placement==null)return false;
+   float x=e.getX(),y=e.getY();
+   switch(e.getActionMasked()){
+    case MotionEvent.ACTION_DOWN:
+     scale=preview.dotScale();
+     if(scale<=0||!preview.sticker(scale).contains(x,y))return false;
+     downX=x;downY=y;startX=placement.x;startY=placement.y;
+     tracking=true;moved=false;
+     v.getParent().requestDisallowInterceptTouchEvent(true);
+     return true;
+    case MotionEvent.ACTION_MOVE:
+    case MotionEvent.ACTION_UP:
+     if(!tracking)return false;
+     float dx=x-downX,dy=y-downY;
+     if(!moved&&dx*dx+dy*dy>slop*slop)moved=true;
+     if(moved)position(startX+Math.round(dx/scale),startY+Math.round(dy/scale));
+     if(e.getActionMasked()==MotionEvent.ACTION_UP){
+      tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
+      if(!moved)v.performClick();
+     }
+     return true;
+    case MotionEvent.ACTION_POINTER_DOWN:
+    case MotionEvent.ACTION_CANCEL:
+     tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
+     return true;
+    default:return tracking;
+   }
+  }
+ }
+ void fit(){fit(false);}
+ void fit(boolean keepPosition){
   if(source==null)return;
   int w=small?240:384,h=small?180:203;
   label=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(label);c.drawColor(WHITE);
@@ -314,8 +370,11 @@ public class Main extends Activity {
   for(int i=0;i<px.length;i++){
    int v=px[i];px[i]=(Color.red(v)*30+Color.green(v)*59+Color.blue(v)*11)<100*threshold?Color.BLACK:WHITE;
   }
-  label.setPixels(px,0,w,0,0,w,h);
-  preview.show(label);refresh();
+  Placement old=placement;
+  placement=new Placement(px,w,h);
+  if(keepPosition&&old!=null)position(old.x,old.y);
+  else position(0,0);
+  refresh();
  }
  void darkness(){
   if(label==null){message("Add an image first, then adjust darkness.");return;}
@@ -325,7 +384,7 @@ public class Main extends Activity {
   SeekBar s=new SeekBar(this);s.setMax(225);s.setProgress(threshold-20);s.setContentDescription("Darkness");
   s.setProgressTintList(ColorStateList.valueOf(BLUE));s.setThumbTintList(ColorStateList.valueOf(BLUE));
   s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-   public void onProgressChanged(SeekBar bar,int value,boolean user){threshold=value+20;fit();sample.show(label);}
+   public void onProgressChanged(SeekBar bar,int value,boolean user){threshold=value+20;fit(true);sample.show(label);}
    public void onStartTrackingTouch(SeekBar bar){}
    public void onStopTrackingTouch(SeekBar bar){}
   });

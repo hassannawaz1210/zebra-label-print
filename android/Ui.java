@@ -7,7 +7,7 @@ import android.view.View;
 /** Line icons drawn on a 24 unit grid, so they share one weight and stay sharp at any density. */
 final class Icon extends Drawable {
  static final int PRINTER=0,WIFI=1,BLUETOOTH=2,GEAR=3,UPLOAD=4,IMAGE=5,ROTATE=6,DARKNESS=7,CHECK=8,ALERT=9,
-  MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,RADIO_ON=17,RADIO_OFF=18;
+  MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,RADIO_ON=17,RADIO_OFF=18,CENTER=19;
  final int kind,size;
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  Icon(int kind,int size,int color){
@@ -51,6 +51,9 @@ final class Icon extends Drawable {
     dot(c,12,12,1.4f);break;
    case EDIT:path(c,4,20,5,16,16,5,19,8,8,19,4,20);break;
    case CHEVRON:path(c,9,6,15,12,9,18);break;
+   case CENTER:
+    c.drawCircle(12,12,7,p);dot(c,12,12,2);
+    path(c,12,2,12,6);path(c,12,18,12,22);path(c,2,12,6,12);path(c,18,12,22,12);break;
    case RADIO_ON:c.drawCircle(12,12,9,p);dot(c,12,12,5);break;
    case RADIO_OFF:c.drawCircle(12,12,9,p);break;
   }
@@ -70,21 +73,28 @@ final class LabelView extends View {
  Bitmap label;
  LabelView(Context c){super(c);d=getResources().getDisplayMetrics().density;}
  void show(Bitmap b){label=b;invalidate();}
+ float dotScale(){
+  if(label==null)return 0;
+  float scale=Math.min((getWidth()-32*d)/label.getWidth(),(getHeight()-32*d)/label.getHeight());
+  return scale>=2?(float)Math.floor(scale):scale;
+ }
+ RectF sticker(float scale){
+  float w=label.getWidth()*scale,h=label.getHeight()*scale;
+  float x=Math.round((getWidth()-w)/2),y=Math.round((getHeight()-h)/2);
+  return new RectF(x,y,x+w,y+h);
+ }
  @Override protected void onDraw(Canvas c){
-  if(label==null)return;
-  int w=label.getWidth(),h=label.getHeight();
-  float s=Math.min((getWidth()-32*d)/w,(getHeight()-32*d)/h);
+  float s=dotScale();
   if(s<=0)return;
-  // Whole-number scaling keeps every printer dot the same size on screen.
-  if(s>=2)s=(float)Math.floor(s);
   dots.setFilterBitmap(s<2);
-  float x=Math.round((getWidth()-w*s)/2),y=Math.round((getHeight()-h*s)/2),r=8*d;
-  RectF box=new RectF(x,y,x+w*s,y+h*s);
+  RectF box=sticker(s);
+  float r=Math.min(8*d,Placement.MARGIN*s*2);
   paint.setColor(0x140f2747);
   for(int i=1;i<4;i++)c.drawRoundRect(box.left-i*d,box.top,box.right+i*d,box.bottom+2*i*d,r+i*d,r+i*d,paint);
   paint.setColor(Color.WHITE);c.drawRoundRect(box,r,r,paint);
-  // The outer margin is always blank, so skip it and leave the corners round.
-  c.drawBitmap(label,new Rect(16,12,w-16,h-12),new RectF(x+16*s,y+12*s,x+(w-16)*s,y+(h-12)*s),dots);
+  int m=Placement.MARGIN;
+  RectF ink=new RectF(box);ink.inset(m*s,m*s);
+  c.drawBitmap(label,new Rect(m,m,label.getWidth()-m,label.getHeight()-m),ink,dots);
  }
 }
 
