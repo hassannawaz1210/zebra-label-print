@@ -48,5 +48,35 @@ final class PreviewActivity {
   if(a.right-a.left<=original||a.right+a.x>width-Placement.MARGIN||a.top+a.y<Placement.MARGIN||
     app.label.getWidth()!=width||app.label.getHeight()!=height)throw new AssertionError("Sticker bounds changed");
   app.fit();app.resetHistory();
+  String screen=app.getIntent().getStringExtra("editor");
+  if("align".equals(screen)){
+   int x=app.placement.x,y=app.placement.y;
+   Alignment draft=new Alignment(app,true,new int[]{0,0});
+   draft.fields[0].setText("1.125");draft.fields[1].setText("-0.75");
+   if(draft.offset[0]!=9||draft.offset[1]!=-6||!draft.save.isEnabled())throw new AssertionError("Signed offset entry");
+   draft.fields[0].setText("7");
+   if(draft.save.isEnabled()||draft.test.isEnabled())throw new AssertionError("Out-of-range offset");
+   draft.set(99,-99);
+   if(draft.offset[0]!=32||draft.offset[1]!=-32)throw new AssertionError("Roll limits");
+   app.close();
+   if(app.placement.x!=x||app.placement.y!=y||app.shift("x")!=0||app.shift("y")!=0)throw new AssertionError("Cancel changed position");
+   Alignment image=new Alignment(app,false,new int[]{0,0});
+   image.set(2,-3);image.save.performClick();
+   if(app.placement.x!=2||app.placement.y!=-3||app.shift("x")!=0)throw new AssertionError("Image position affected roll");
+   app.travel(false);
+   if(app.placement.x!=x||app.placement.y!=y)throw new AssertionError("Undo image position");
+   Alignment roll=new Alignment(app,true,new int[]{7,-4});
+   roll.save.performClick();
+   if(app.shift("x")!=7||app.shift("y")!=-4||app.placement.x!=7||app.placement.y!=-4)throw new AssertionError("Roll offset");
+   app.setRoll(0);if(app.shift("x")!=0)throw new AssertionError("Roll isolation");
+   app.setRoll(1);if(app.shift("x")!=7)throw new AssertionError("Roll restoration");
+   new Alignment(app,true,new int[]{0,0}).save.performClick();
+   app.align();
+  }
+  if("custom".equals(screen))app.customRoll();
+  if("copies".equals(screen))app.copies.performClick();
+  if("size".equals(screen))app.percentage.performClick();
+  if("darkness".equals(screen))app.darkness();
  }
+
 }

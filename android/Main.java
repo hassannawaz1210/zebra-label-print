@@ -71,6 +71,26 @@ public class Main extends Activity {
   v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40809fc8),null,shape(WHITE,0,14)));
   tap(v,action);return v;
  }
+ ImageView stepButton(int kind,String description,Runnable action){
+  ImageView v=iconButton(kind,BLUE,description,action);v.setBackground(touch(WHITE,LINE,12));
+  repeat(v,action);return v;
+ }
+ void styleValue(EditText field){
+  field.setSingleLine();field.setSelectAllOnFocus(true);field.setGravity(Gravity.CENTER);
+  field.setTextColor(NAVY);field.setPadding(dp(2),0,dp(2),0);field.setBackground(shape(WHITE,0xff8fb4ec,12));
+ }
+ /** A named value to type, or change with two buttons. Holding a button repeats it. */
+ EditText valueRow(LinearLayout parent,String title,String description,int type,int lessIcon,String less,
+   int moreIcon,String more,java.util.function.BiConsumer<EditText,Integer> change){
+  LinearLayout row=box(false);row.setPadding(dp(12),dp(4),dp(4),dp(4));row.setBackground(shape(BACK,LINE,14));
+  put(row,text(title,14,NAVY,true),0,-2,1,0,0,4,0);
+  EditText field=new EditText(this);field.setInputType(type);styleValue(field);
+  field.setTextSize(16);field.setContentDescription(description);
+  put(row,stepButton(lessIcon,less,()->change.accept(field,-1)),48,48,0,0,0,0,0);
+  put(row,field,72,48,0,4,0,4,0);
+  put(row,stepButton(moreIcon,more,()->change.accept(field,1)),48,48,0,0,0,0,0);
+  put(parent,row,-1,-2,0,0,0,0,8);return field;
+ }
  void tap(View v,Runnable action){v.setOnClickListener(x->{if(!busy)action.run();});}
  Button button(String s,boolean primary){
   Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(16);b.setStateListAnimator(null);
@@ -213,7 +233,10 @@ public class Main extends Activity {
 
   // Position details, with undo and redo next to the preview they change.
   history=box(false);
-  caption=text("",13,MUTED,false);put(history,caption,0,-2,1,4,0,4,0);
+  caption=text("",13,MUTED,true);put(history,caption,0,-2,1,0,8,4,0);
+  caption.setBackground(touch(PALE,0,12));caption.setPadding(dp(10),dp(4),dp(8),dp(4));
+  caption.setTextColor(BLUE);caption.setGravity(Gravity.CENTER_VERTICAL);caption.setMinimumHeight(dp(44));
+  caption.setContentDescription("Edit image position");tap(caption,this::editPosition);
   undo=put(history,iconButton(Icon.UNDO,NAVY,"Undo",()->travel(false)),48,44,0,0,0,0,0);
   redo=put(history,iconButton(Icon.REDO,NAVY,"Redo",()->travel(true)),48,44,0,0,0,0,0);
   put(root,history,-1,-2,0,0,0,0,0);
@@ -230,8 +253,8 @@ public class Main extends Activity {
   });
   put(sizing,sizeBar,0,48,1,0,0,0,0);
   percentage=text("",14,BLUE,true);percentage.setGravity(Gravity.CENTER);
-  percentage.setContentDescription("Reset image size to 100%");
-  tap(percentage,()->{resize(100);record();});controls.add(percentage);
+  percentage.setContentDescription("Enter image size percentage");percentage.setBackground(touch(PALE,0,12));
+  tap(percentage,()->exact("Image size (%)",zoom,20,maxZoom,100,value->{resize(value);record();},value->picture(threshold,value)));controls.add(percentage);
   put(sizing,percentage,60,48,0,0,0,0,0);
   put(root,sizing,-1,-2,0,0,0,0,0);
   tools=box(true);
@@ -296,6 +319,7 @@ public class Main extends Activity {
   stepper=box(false);stepper.setBackground(shape(WHITE,LINE,14));
   minus=put(stepper,iconButton(Icon.MINUS,BLUE,"Fewer stickers",()->step(-1)),48,56,0,0,0,0,0);
   copies=text("1",20,NAVY,true);copies.setGravity(Gravity.CENTER);
+  copies.setTextColor(BLUE);copies.setBackground(touch(PALE,0,10));tap(copies,()->exact("Copies",count,1,99,1,value->{count=value;refresh();}));
   copies.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);put(stepper,copies,44,56,0,0,0,0,0);
   plus=put(stepper,iconButton(Icon.PLUS,BLUE,"More stickers",()->step(1)),48,56,0,0,0,0,0);
   repeat(minus,-1);repeat(plus,1);put(bar,stepper,-2,-2,0,0,0,12,0);
@@ -311,11 +335,12 @@ public class Main extends Activity {
   put(all,bar,-1,-2,0,0,0,0,0);return all;
  }
  void step(int by){count=Math.max(1,Math.min(99,count+by));refresh();}
- void repeat(View v,int by){
+ void repeat(View v,int by){repeat(v,()->step(by));}
+ void repeat(View v,Runnable action){
   v.setOnLongClickListener(x->{
    main.post(new Runnable(){public void run(){
-    if(busy||!v.isPressed()||!v.isEnabled())return;
-    step(by);main.postDelayed(this,110);
+    if(busy||!v.isPressed()||!v.isEnabled()||!v.isAttachedToWindow())return;
+    action.run();main.postDelayed(this,110);
    }});
    return true;
   });
@@ -405,10 +430,10 @@ public class Main extends Activity {
   String hint="Drag or pinch";
   int x=placement.x-shift("x"),y=placement.y-shift("y");
   if(x!=0||y!=0){
-   hint=String.format(Locale.getDefault(),"%s %.1f mm   %s %.1f mm",
-     x<0?"←":"→",Math.abs(x)/8f,y<0?"↑":"↓",Math.abs(y)/8f);
+   hint=String.format(Locale.getDefault(),"%s %s mm   %s %s mm",
+     x<0?"←":"→",Alignment.mm(Math.abs(x)),y<0?"↑":"↓",Alignment.mm(Math.abs(y)));
   }
-  caption.setText(size+"  ·  "+hint);
+  caption.setText(size+"  ·  "+hint+"  ✎");
  }
  final class ImageDrag implements View.OnTouchListener {
   float downX,downY,scale;
@@ -476,22 +501,38 @@ public class Main extends Activity {
    sizeBar.setMax(maxZoom);
   }
   sizeBar.setProgress(zoom);percentage.setText(zoom+"%");
-  float scale=baseScale*zoom/100f;
-  float x=bounds.width()*scale/2,y=bounds.height()*scale/2;
-  Canvas c=new Canvas(label);c.drawColor(WHITE);
-  RectF image=new RectF(w/2f-x,h/2f-y,w/2f+x,h/2f+y);
-  c.drawBitmap(source,bounds,image,new Paint(Paint.FILTER_BITMAP_FLAG));
-  int[] px=new int[w*h];label.getPixels(px,0,w,0,0,w,h);
-  for(int i=0;i<px.length;i++){
-   int v=px[i];boolean black=(Color.red(v)*30+Color.green(v)*59+Color.blue(v)*11)<100*threshold;
-   if(inverted&&image.contains(i%w+.5f,i/w+.5f))black=!black;
-   px[i]=black?Color.BLACK:WHITE;
-  }
   Placement old=placement;
-  placement=new Placement(px,w,h);
+  placement=new Placement(render(threshold,zoom),w,h);
   if(keepPosition&&old!=null)position(old.x,old.y);
   else position(shift("x"),shift("y"));
   if(!keepPosition)refresh();
+ }
+ /** Centered black and white dots for a darkness and size. Does not change the label. */
+ int[] render(int darkness,int percent){
+  int w=widthDots(),h=heightDots();
+  float scale=baseScale*percent/100f;
+  float x=bounds.width()*scale/2,y=bounds.height()*scale/2;
+  Bitmap page=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  Canvas c=new Canvas(page);c.drawColor(WHITE);
+  RectF image=new RectF(w/2f-x,h/2f-y,w/2f+x,h/2f+y);
+  c.drawBitmap(source,bounds,image,new Paint(Paint.FILTER_BITMAP_FLAG));
+  int[] px=new int[w*h];page.getPixels(px,0,w,0,0,w,h);page.recycle();
+  for(int i=0;i<px.length;i++){
+   int v=px[i];boolean black=(Color.red(v)*30+Color.green(v)*59+Color.blue(v)*11)<100*darkness;
+   if(inverted&&image.contains(i%w+.5f,i/w+.5f))black=!black;
+   px[i]=black?Color.BLACK:WHITE;
+  }
+  return px;
+ }
+ /** Preview of a change at the current position, kept separate from the label until applied. */
+ Bitmap picture(int darkness,int percent){
+  int w=widthDots(),h=heightDots();
+  Placement copy=new Placement(render(darkness,percent),w,h);copy.move(placement.x,placement.y);
+  Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  image.setPixels(copy.pixels,0,w,0,0,w,h);return image;
+ }
+ int parseDarkness(EditText t){
+  try{return Integer.parseInt(t.getText().toString());}catch(NumberFormatException e){return -1;}
  }
  void darkness(){
   if(label==null){message("Add an image first, then adjust darkness.");return;}
@@ -500,17 +541,32 @@ public class Main extends Activity {
   put(body,sample,-1,170,0,0,4,0,8);
   SeekBar s=new SeekBar(this);s.setMax(225);s.setProgress(threshold-20);s.setContentDescription("Darkness");
   s.setProgressTintList(ColorStateList.valueOf(BLUE));s.setThumbTintList(ColorStateList.valueOf(BLUE));
-  s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-   public void onProgressChanged(SeekBar bar,int value,boolean user){threshold=value+20;fit(true);sample.show(label);}
-   public void onStartTrackingTouch(SeekBar bar){}
-   public void onStopTrackingTouch(SeekBar bar){record();}
-  });
   put(body,s,-1,48,0,0,0,0,0);
   LinearLayout ends=box(false);put(ends,text("Lighter",13,MUTED,false),0,-2,1,12,0,0,0);
-  put(ends,text("Darker",13,MUTED,false),-2,-2,0,0,0,12,0);put(body,ends,-1,-2,0,0,0,0,16);
-  LinearLayout row=box(false);Button reset=button("Reset",false),done=button("Done",true);
-  reset.setOnClickListener(v->{s.setProgress(135);record();});done.setOnClickListener(v->close());
-  put(row,reset,0,52,1,0,0,5,0);put(row,done,0,52,1,5,0,0,0);put(body,row,-1,-2,0,0,0,0,0);
+  put(ends,text("Darker",13,MUTED,false),-2,-2,0,0,0,12,0);put(body,ends,-1,-2,0,0,0,0,10);
+  EditText strength=valueRow(body,"20 to 245","Darkness value",InputType.TYPE_CLASS_NUMBER,Icon.MINUS,"Lighter",Icon.PLUS,"Darker",
+   (field,sign)->field.setText(String.valueOf(Math.max(20,Math.min(245,s.getProgress()+20+sign*5)))));
+  strength.setText(String.valueOf(threshold));
+  s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar bar,int value,boolean user){
+    if(parseDarkness(strength)!=value+20)strength.setText(String.valueOf(value+20));
+   }
+   public void onStartTrackingTouch(SeekBar bar){}
+   public void onStopTrackingTouch(SeekBar bar){}
+  });
+  watch(strength,()->{
+   int value=parseDarkness(strength);
+   if(value>=20&&value<=245){strength.setError(null);s.setProgress(value-20);sample.show(picture(value,zoom));}
+  });
+  LinearLayout row=box(false);Button reset=button("Reset",false),cancel=button("Cancel",false),done=button("Done",true);
+  reset.setOnClickListener(v->strength.setText("155"));cancel.setOnClickListener(v->close());
+  done.setOnClickListener(v->{
+   int value=parseDarkness(strength);
+   if(value<20||value>245){strength.setError("Enter 20 to 245");strength.requestFocus();return;}
+   threshold=value;fit(true);record();close();
+  });
+  put(row,reset,0,52,1,0,0,8,0);put(row,cancel,0,52,1,0,0,8,0);put(row,done,0,52,1,0,0,0,0);
+  put(body,row,-1,-2,0,0,4,0,0);
  }
 
  // ---- Sheets ----
@@ -528,6 +584,7 @@ public class Main extends Activity {
   if(!detail.isEmpty())put(body,text(detail,15,MUTED,false),-1,-2,0,0,0,0,14);
   d.setContentView(scroll);Window w=d.getWindow();
   w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setGravity(Gravity.BOTTOM);w.setLayout(-1,-2);
+  w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   w.setWindowAnimations(android.R.style.Animation_InputMethod);
   sheet=d;d.show();return body;
  }
@@ -704,25 +761,47 @@ public class Main extends Activity {
   prefs.edit().putBoolean("custom",custom).putBoolean("small",small).apply();
   fit();resetHistory();refresh();
  }
- EditText number(LinearLayout body,String title,int dots){
-  put(body,text(title,14,NAVY,true),-1,-2,0,0,4,0,0);
-  EditText field=new EditText(this);field.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-  if(dots>0)field.setText(String.valueOf(dots/8f));
-  return put(body,field,-1,48,0,0,0,0,6);
- }
  int dots(EditText field){
   try{return Math.round(Float.parseFloat(field.getText().toString().replace(',','.'))*8);}
   catch(Exception e){return 0;}
  }
  void customRoll(){
-  LinearLayout b=sheet("Custom roll","Measure the white sticker only. Save now and calibrate after loading.");
-  EditText width=number(b,"Width across the roll (12–48 mm)",prefs.getInt("cw",0));
-  EditText height=number(b,"Height along the feed (10–100 mm)",prefs.getInt("ch",0));
+  LinearLayout b=sheet("Custom roll","Measure the white sticker only, not the backing paper.");
+  StickerSizer drawing=new StickerSizer(this);drawing.setBackground(shape(PALE,LINE,16));
+  drawing.setContentDescription("Drag the blue corner to resize the sticker");
+  put(b,drawing,-1,Math.max(176,Math.min(240,getResources().getConfiguration().screenHeightDp*28/100)),0,0,0,0,6);
+  TextView spec=put(b,text("",13,MUTED,true),-1,-2,0,0,0,0,8);spec.setGravity(Gravity.CENTER);
+  int decimal=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL;
+  EditText width=valueRow(b,"Width (mm)","Width across the roll (12–48 mm)",decimal,Icon.MINUS,"Narrower",Icon.PLUS,"Wider",
+   (field,sign)->field.setText(Alignment.mm(StickerSizer.clamp(drawing.w+sign*4,StickerSizer.MIN_W,StickerSizer.MAX_W))));
+  EditText height=valueRow(b,"Height (mm)","Height along the feed (10–100 mm)",decimal,Icon.MINUS,"Shorter",Icon.PLUS,"Taller",
+   (field,sign)->field.setText(Alignment.mm(StickerSizer.clamp(drawing.h+sign*4,StickerSizer.MIN_H,StickerSizer.MAX_H))));
+  if(prefs.contains("cw")){width.setText(Alignment.mm(prefs.getInt("cw",0)));height.setText(Alignment.mm(prefs.getInt("ch",0)));}
+  put(b,text("Between stickers, on the back",14,NAVY,true),-1,-2,0,0,4,0,0);
   RadioGroup type=new RadioGroup(this);
   for(String name:new String[]{"Gaps between stickers","Full black stripes"}){
-   RadioButton button=new RadioButton(this);button.setText(name);button.setId(View.generateViewId());type.addView(button);
+   RadioButton button=new RadioButton(this);button.setText(name);button.setId(View.generateViewId());
+   button.setTextSize(15);button.setTextColor(NAVY);button.setMinHeight(dp(48));button.setButtonTintList(ColorStateList.valueOf(BLUE));
+   type.addView(button,new RadioGroup.LayoutParams(-1,-2));
   }
   type.check(type.getChildAt(prefs.getBoolean("gap",true)?0:1).getId());put(b,type,-1,-2,0,0,0,0,10);
+  Runnable render=()->{
+   int w=dots(width),h=dots(height);
+   boolean goodWidth=w>=96&&w<=384,goodHeight=h>=80&&h<=800;
+   if(goodWidth)drawing.w=w;
+   if(goodHeight)drawing.h=h;
+   drawing.known=goodWidth&&goodHeight;
+   drawing.gaps=type.getCheckedRadioButtonId()==type.getChildAt(0).getId();drawing.invalidate();
+   boolean wrong=(!goodWidth&&width.length()>0)||(!goodHeight&&height.length()>0);
+   spec.setTextColor(wrong?0xffb33120:MUTED);
+   spec.setText(wrong?"Width 12 to 48 mm, height 10 to 100 mm":"Drag the blue corner or type exact sizes");
+  };
+  drawing.changed=()->{
+   // Read both first. Setting one field redraws from the other field's old value.
+   String w=Alignment.mm(drawing.w),h=Alignment.mm(drawing.h);
+   width.setText(w);height.setText(h);
+  };
+  watch(width,render);watch(height,render);type.setOnCheckedChangeListener((group,id)->render.run());render.run();
   actions(b,"Save roll",()->{
    int w=dots(width),h=dots(height);
    if(w<96||w>384){width.setError("Enter 12 to 48 mm");return;}
@@ -736,37 +815,62 @@ public class Main extends Activity {
  }
  void align(){align(new int[]{shift("x"),shift("y")});}
  int[] pendingGuide;
- void align(int[] offset){
-  LinearLayout b=sheet("Align "+rollName(),"Correct a consistent printing shift on this roll. Each tap moves 0.25 mm.");
-
-  for(int k=0;k<2;k++){
-   final int axis=k;
-   LinearLayout row=box(false);row.setGravity(Gravity.CENTER_VERTICAL);
-   Button less=button(k==0?"Left":"Up",false),more=button(k==0?"Right":"Down",false);
-   TextView value=text("",13,NAVY,true);value.setGravity(Gravity.CENTER);
-   Runnable show=()->value.setText(String.format(Locale.US,"%.2f mm",offset[axis]/8f));
-   less.setOnClickListener(v->{offset[axis]=Math.max(-32,offset[axis]-2);show.run();});
-   more.setOnClickListener(v->{offset[axis]=Math.min(32,offset[axis]+2);show.run();});
-   show.run();put(row,less,0,48,1,0,0,0,0);put(row,value,0,-2,1,0,0,0,0);put(row,more,0,48,1,0,0,0,0);
-   put(b,row,-1,-2,0,0,0,0,10);
-  }
-  option(b,Icon.PRINTER,"Print alignment guide","Print one sticker using these adjustments",()->guide(offset));
-  actions(b,"Save",()->{
-   int dx=offset[0]-shift("x"),dy=offset[1]-shift("y");
-   prefs.edit().putInt(rollKey()+"x",offset[0]).putInt(rollKey()+"y",offset[1]).apply();
-   if(placement!=null)position(placement.x+dx,placement.y+dy);
-   resetHistory();close();message("Alignment saved for "+rollName()+".");
+ void align(int[] offset){new Alignment(this,true,offset);}
+ void editPosition(){
+  if(placement!=null)new Alignment(this,false,new int[]{placement.x-shift("x"),placement.y-shift("y")});
+ }
+ static void watch(EditText field,Runnable changed){
+  field.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+   public void onTextChanged(CharSequence s,int start,int before,int count){}
+   public void afterTextChanged(android.text.Editable s){changed.run();}
   });
  }
- void guide(int[] offset){
-  int w=widthDots(),h=heightDots();
-  Bitmap guide=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-  Canvas canvas=new Canvas(guide);canvas.drawColor(WHITE);
-  Paint ink=new Paint();ink.setStrokeWidth(2);ink.setStyle(Paint.Style.STROKE);
-  canvas.translate(offset[0],offset[1]);
-  canvas.drawRect(34,34,w-34,h-34,ink);
-  canvas.drawLine(w/2-10,h/2,w/2+10,h/2,ink);canvas.drawLine(w/2,h/2-10,w/2,h/2+10,ink);
-  pendingGuide=offset;job("Guide",1,0,guide);
+ void exact(String title,int current,int min,int max,int reset,java.util.function.IntConsumer apply){
+  exact(title,current,min,max,reset,apply,null);
+ }
+ /** Exact value entry. When a picture is supplied, it previews each value before Apply. */
+ void exact(String title,int current,int min,int max,int reset,java.util.function.IntConsumer apply,
+   java.util.function.IntFunction<Bitmap> picture){
+  LinearLayout body=sheet(title,"Enter a value from "+min+" to "+max+".");
+  LabelView sample=picture==null?null:new LabelView(this);
+  if(sample!=null){
+   sample.setBackground(shape(PALE,LINE,16));sample.show(picture.apply(current));put(body,sample,-1,150,0,0,0,0,10);
+  }
+  EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_NUMBER);
+  styleValue(input);input.setTextSize(23);input.setContentDescription(title);
+  int[] shown={current};
+  int amount=picture==null?1:5;
+  LinearLayout line=box(false);
+  put(line,stepButton(Icon.MINUS,"Decrease",()->input.setText(String.valueOf(Math.max(min,shown[0]-amount)))),56,56,0,0,0,8,0);
+  put(line,input,0,56,1,0,0,0,0);
+  put(line,stepButton(Icon.PLUS,"Increase",()->input.setText(String.valueOf(Math.min(max,shown[0]+amount)))),56,56,0,8,0,0,0);
+  put(body,line,-1,-2,0,0,0,0,10);
+  LinearLayout options=box(false);
+  int[] values=picture==null?new int[]{1,5,10,25}:max==reset?new int[]{min,reset}:new int[]{min,reset,max};
+  for(int value:values){
+   Button choice=button(value+(picture==null?"":"%"),false);
+   choice.setOnClickListener(v->{input.setText(String.valueOf(value));input.selectAll();});
+   put(options,choice,0,48,1,2,0,2,0);
+  }
+  put(body,options,-1,-2,0,0,0,0,10);
+  watch(input,()->{
+   int value;
+   try{value=Integer.parseInt(input.getText().toString());}catch(NumberFormatException e){value=min-1;}
+   for(int i=0;i<values.length;i++)mark(options.getChildAt(i),values[i]==value);
+   if(value<min||value>max)return;
+   input.setError(null);
+   if(sample!=null&&value!=shown[0])sample.show(picture.apply(value));
+   shown[0]=value;
+  });
+  input.setText(String.valueOf(current));
+  actions(body,"Apply",()->{
+   int value;
+   try{value=Integer.parseInt(input.getText().toString());}catch(NumberFormatException e){value=min-1;}
+   if(value<min||value>max){input.setError("Enter "+min+" to "+max);return;}
+   close();apply.accept(value);
+  });
+  input.requestFocus();input.selectAll();
  }
  int[] snapshot(){return new int[]{threshold,zoom,turns,inverted?1:0,placement.x,placement.y};}
  void buttons(){

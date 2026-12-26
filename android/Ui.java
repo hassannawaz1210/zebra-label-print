@@ -2,13 +2,14 @@ package app.zebralabelprint.mobile;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
+import android.view.MotionEvent;
 import android.view.View;
 
 /** Line icons drawn on a 24 unit grid, so they share one weight and stay sharp at any density. */
 final class Icon extends Drawable {
  static final int PRINTER=0,WIFI=1,BLUETOOTH=2,GEAR=3,UPLOAD=4,IMAGE=5,ROTATE=6,DARKNESS=7,CHECK=8,ALERT=9,
   MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,RADIO_ON=17,RADIO_OFF=18,CENTER=19,
-  UNDO=20,REDO=21,INVERT=22,BARCODE=23,SAVE=24,FOLDER=25;
+  UNDO=20,REDO=21,INVERT=22,BARCODE=23,SAVE=24,FOLDER=25,LEFT=26,RIGHT=27,UP=28,DOWN=29;
  final int kind,size;
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  Icon(int kind,int size,int color){
@@ -68,6 +69,9 @@ final class Icon extends Drawable {
     break;
    case SAVE:
     path(c,4,4,16,4,20,8,20,20,4,20,4,4);path(c,8,4,8,8.5f,15,8.5f,15,4);path(c,8,20,8,14,16,14,16,20);break;
+   case LEFT:case RIGHT:case UP:case DOWN:
+    c.rotate(kind==RIGHT?0:kind==DOWN?90:kind==LEFT?180:270,12,12);
+    path(c,5,12,19,12);path(c,13,6,19,12,13,18);break;
    case FOLDER:path(c,3,19,3,5,9,5,11.5f,8,21,8,21,19,3,19);break;
   }
   c.restore();
@@ -85,6 +89,9 @@ final class LabelView extends View {
  final float d;
  Bitmap label;
  Placement artwork;
+ boolean axes;
+ /** Offset in dots, shown by the blue markers on the rulers. */
+ int markX,markY;
  final Paint guide=new Paint(Paint.ANTI_ALIAS_FLAG);
  LabelView(Context c){super(c);d=getResources().getDisplayMetrics().density;}
  void show(Bitmap b){label=b;invalidate();}
@@ -107,13 +114,24 @@ final class LabelView extends View {
   paint.setColor(0x140f2747);
   for(int i=1;i<4;i++)c.drawRoundRect(box.left-i*d,box.top,box.right+i*d,box.bottom+2*i*d,r+i*d,r+i*d,paint);
   paint.setColor(Color.WHITE);c.drawRoundRect(box,r,r,paint);
-  int m=Placement.MARGIN;
+  int m=axes?0:Placement.MARGIN;
   RectF ink=new RectF(box);ink.inset(m*s,m*s);
+  Path outside=new Path();outside.addRoundRect(box,r,r,Path.Direction.CW);
+  c.save();c.clipPath(outside);
   c.drawBitmap(label,new Rect(m,m,label.getWidth()-m,label.getHeight()-m),ink,dots);
+  c.restore();
   // Draw guides only on the screen canvas. Never add them to the print raster.
   guide.setStyle(Paint.Style.STROKE);guide.setStrokeWidth(2*d);
   guide.setColor(0xff102945);guide.setPathEffect(null);
   c.drawRoundRect(box,r,r,guide);
+  if(axes){
+   guide.setStrokeWidth(d);guide.setColor(0xba008a85);
+   guide.setPathEffect(new DashPathEffect(new float[]{4*d,3*d},0));
+   c.drawLine(box.centerX(),box.top,box.centerX(),box.bottom,guide);
+   c.drawLine(box.left,box.centerY(),box.right,box.centerY(),guide);
+   guide.setPathEffect(null);
+   rulers(c,box,s);
+  }
   Placement a=artwork;
   if(a==null||a.right<=a.left)return;
   RectF outline=new RectF(box.left+(a.left+a.x)*s,box.top+(a.top+a.y)*s,
@@ -129,6 +147,100 @@ final class LabelView extends View {
    float x=i%2==0?outline.left:outline.right,y=i<2?outline.top:outline.bottom;
    c.drawLine(x,y,x+(i%2==0?len:-len),y,guide);
    c.drawLine(x,y,x,y+(i<2?len:-len),guide);
+  }
+ }
+ /** Millimeter ticks along the top and left, with a marker at the current offset. */
+ void rulers(Canvas c,RectF box,float s){
+  float mm=8*s;
+  int every=mm<3*d?5:1;
+  guide.setColor(0xff7288a6);guide.setStrokeWidth(d);
+  for(int axis=0;axis<2;axis++){
+   float middle=axis==0?box.centerX():box.centerY(),edge=(axis==0?box.top:box.left)-3*d;
+   int count=(int)((axis==0?box.width():box.height())/2/mm);
+   for(int i=-(count/every)*every;i<=count;i+=every){
+    float at=middle+i*mm,length=(i%5==0?7:4)*d;
+    if(axis==0)c.drawLine(at,edge,at,edge-length,guide);else c.drawLine(edge,at,edge-length,at,guide);
+   }
+  }
+  marker(c,box.centerX()+markX*s,box.top-8*d,markX==0);
+  marker(c,box.left-8*d,box.centerY()+markY*s,markY==0);
+ }
+ void marker(Canvas c,float x,float y,boolean zero){
+  paint.setColor(Color.WHITE);c.drawCircle(x,y,7*d,paint);
+  paint.setColor(zero?0xff008a85:0xff1560d4);c.drawCircle(x,y,5*d,paint);
+ }
+}
+
+/** Sticker drawn on its roll. Drag the blue corner to change its width and height. */
+final class StickerSizer extends View {
+ static final int MIN_W=96,MAX_W=384,MIN_H=80,MAX_H=800;
+ final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+ final float d,band;
+ int w=320,h=240;
+ boolean gaps=true,known,dragging;
+ Runnable changed=()->{};
+ float scale,grabX,grabY;
+ StickerSizer(Context c){
+  super(c);d=getResources().getDisplayMetrics().density;
+  p.setTextSize(12*getResources().getDisplayMetrics().scaledDensity);
+  p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  band=p.getTextSize()+14*d;
+ }
+ static int clamp(int value,int min,int max){return Math.max(min,Math.min(max,value));}
+ float centerX(){return getWidth()/2f;}
+ float centerY(){return band+(getHeight()-band)/2;}
+ void fitScale(){
+  // Leave room to drag outward. The scale stays fixed until the finger lifts.
+  if(!dragging)scale=Math.min(getWidth()*.5f/w,(getHeight()-band)*.6f/h);
+ }
+ @Override public boolean onTouchEvent(MotionEvent e){
+  switch(e.getActionMasked()){
+   case MotionEvent.ACTION_DOWN:
+    fitScale();
+    float x=centerX()+w*scale/2,y=centerY()+h*scale/2;
+    grabX=x-e.getX();grabY=y-e.getY();
+    if(scale<=0||Math.abs(grabX)>32*d||Math.abs(grabY)>32*d)return false;
+    dragging=true;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+   case MotionEvent.ACTION_MOVE:
+    if(!dragging)return false;
+    // Half millimeter steps while dragging. The fields accept eighths.
+    int nextW=clamp(Math.round((e.getX()+grabX-centerX())*2/scale/4)*4,MIN_W,MAX_W);
+    int nextH=clamp(Math.round((e.getY()+grabY-centerY())*2/scale/4)*4,MIN_H,MAX_H);
+    if(nextW!=w||nextH!=h){w=nextW;h=nextH;known=true;changed.run();invalidate();}
+    return true;
+   case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:
+    dragging=false;getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
+   default:return dragging;
+  }
+ }
+ @Override protected void onDraw(Canvas c){
+  fitScale();
+  if(scale<=0)return;
+  float sw=w*scale,sh=h*scale,x=centerX()-sw/2,y=centerY()-sh/2,gap=9*d,r=Math.min(5*d,sh/4);
+  c.save();c.clipRect(0,band,getWidth(),getHeight()-2*d);
+  p.setStyle(Paint.Style.FILL);p.setColor(0xffeadbbc);c.drawRect(x-5*d,band,x+sw+5*d,getHeight(),p);
+  for(int i=-1;i<2;i++){
+   float top=y+i*(sh+gap);
+   p.setColor(i==0?Color.WHITE:0xfffaf4e6);c.drawRoundRect(x,top,x+sw,top+sh,r,r,p);
+  }
+  if(!gaps){
+   p.setColor(0xff111111);
+   for(float top:new float[]{y-gap,y+sh})c.drawRect(x-5*d,top+3*d,x+sw+5*d,top+gap-3*d,p);
+  }
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2*d);p.setColor(known?0xff1560d4:0xff7288a6);
+  c.drawRoundRect(x,y,x+sw,y+sh,r,r,p);p.setStyle(Paint.Style.FILL);
+  c.restore();
+  p.setColor(0xff0f2747);
+  String wide=known?Alignment.mm(w)+" mm":"Width",tall=known?Alignment.mm(h)+" mm":"Height";
+  c.drawText(wide,centerX()-p.measureText(wide)/2,band-7*d,p);
+  c.drawText(tall,Math.max(6*d,x-13*d-p.measureText(tall)),centerY()+p.getTextSize()/3,p);
+  p.setColor(Color.WHITE);c.drawCircle(x+sw,y+sh,12*d,p);
+  p.setColor(0xff1560d4);c.drawCircle(x+sw,y+sh,10*d,p);
+  p.setColor(Color.WHITE);p.setStrokeWidth(2*d);
+  c.drawLine(x+sw-4*d,y+sh-4*d,x+sw+4*d,y+sh+4*d,p);
+  for(int i=-1;i<2;i+=2){
+   float tipX=x+sw+i*4.5f*d,tipY=y+sh+i*4.5f*d;
+   c.drawLine(tipX,tipY,tipX-i*5*d,tipY,p);c.drawLine(tipX,tipY,tipX,tipY-i*5*d,p);
   }
  }
 }

@@ -101,6 +101,34 @@ jobs:
           adb shell settings put system font_scale 1.15
           sleep 2
           adb exec-out screencap -p > compact.png
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as ET
+          def adb(*args):
+              return subprocess.check_output(["adb","shell",*args])
+          def screen(name):
+              adb("uiautomator","dump","/sdcard/editor.xml")
+              tree=ET.fromstring(adb("cat","/sdcard/editor.xml"))
+              with open(name+".png","wb") as out:
+                  subprocess.run(["adb","exec-out","screencap","-p"],stdout=out,check=True)
+              return tree
+          def node(tree,description):
+              item=tree.find(".//node[@content-desc='"+description+"']")
+              assert item is not None,description
+              return item
+          def capture(editor):
+              adb("am","start","-S","-W","-n","app.zebralabelprint.mobile/.Main","--ez","sample","true","--ez","small","true","--es","editor",editor)
+              return screen(editor)
+          view=capture("align")
+          box=node(view,"Drag to adjust position")
+          x,y,r,b=map(int,re.findall(r"[0-9]+",box.get("bounds")))
+          x,y=(x+r)//2,(y+b)//2
+          adb("input","swipe",str(x),str(y),str(x+40),str(y+25),"550")
+          moved=screen("alignment-drag")
+          for desc in ("Horizontal offset","Vertical offset"):
+              assert node(view,desc).get("text")!=node(moved,desc).get("text")
+          for editor in ("custom","copies","darkness","size"):
+              capture(editor)
+          PY
           adb shell pidof app.zebralabelprint.mobile
       - uses: actions/upload-artifact@v4
         if: always()
