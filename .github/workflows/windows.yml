@@ -23,7 +23,7 @@ jobs:
           $result = Get-Content preview.txt -Raw
           Write-Output $result
           if ($result -notlike 'Layout passed*') { throw "Layout test failed" }
-          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo ../tests/SavedLabelsTest.cs
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:SavedLabelsTest.exe "$env:GITHUB_WORKSPACE\tests\SavedLabelsTest.cs"
           if ($LASTEXITCODE) { throw "Search test build failed" }
           .\SavedLabelsTest.exe
           if ($LASTEXITCODE) { throw "Search test failed" }
