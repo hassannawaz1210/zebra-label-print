@@ -101,7 +101,14 @@ class SavedLabelsTest {
  [STAThread] static void Main(){
   Application.EnableVisualStyles();
   const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
-  var type=Assembly.LoadFrom("ZebraLabelPrint.exe").GetType("Sticker",true);
+  var app=Assembly.LoadFrom("ZebraLabelPrint.exe");
+  // The app's Main normally loads the packaged barcode reader, but this test skips Main.
+  AppDomain.CurrentDomain.AssemblyResolve+=delegate(object sender,ResolveEventArgs e){
+   if(new AssemblyName(e.Name).Name!="zxing")return null;
+   using(var stream=app.GetManifestResourceStream("zxing.dll"))
+   using(var bytes=new MemoryStream()){stream.CopyTo(bytes);return Assembly.Load(bytes.ToArray());}
+  };
+  var type=app.GetType("Sticker",true);
   string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
   string labels=Path.Combine(dir,"Labels");
   Directory.CreateDirectory(labels);
