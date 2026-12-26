@@ -9,7 +9,21 @@ An independent label printing app for the Zebra ZQ610 Plus at 203 dpi. This proj
 | Full stripe | 48 × 25.4 mm | Reflective black mark |
 | Edge marks | 30 × 22.5 mm | Gap between stickers |
 
-These profiles are for two specific stocks. Check dimensions and sensor position before using them with another roll. Selecting a roll fits the image without feeding paper. On Android, switching rolls also offers calibration. Cancel the prompt to leave the paper in place. Calibration requires confirmation and can advance several labels. The search distance setting does not guarantee a maximum sticker count.
+These presets are for two specific stocks. Check dimensions and sensor position before using them with another roll. Selecting a roll fits the image without feeding paper. On Android, switching rolls also offers calibration. Cancel the prompt to leave the paper in place. Calibration requires confirmation and can advance several labels. The search distance setting does not guarantee a maximum sticker count.
+
+## Custom rolls
+
+Measure the white sticker across the roll and along the feed direction in millimeters. Exclude the backing and gap. The app supports custom faces 12–48 mm wide and 10–100 mm high, rounded to printer dots. Check that the backing and roll diameter fit the printer. The ZQ610 Plus accepts a roll up to 55.8 mm in diameter. See [Zebra media specifications](https://docs.zebra.com/us/en/printers/mobile/zq610-plus-zq620-plus-zq630-plus-user-guide/r-zq6x0plus-specifications/r-zq6x0plus-media-specifications.html).
+
+Choose **Custom roll** on Android or **Settings → Roll setup → Roll 3** on Windows. Choose gap sensing for separated stickers with clear gaps or black mark sensing for stripes crossing the sensor. Save before loading, then calibrate with the matching roll installed before printing. Calibration measures spacing along the feed, including the gap. It cannot determine sticker width. Use **Align this roll** on Android or the offsets in **Roll setup** on Windows for consistent placement errors.
+
+## Editing and printing
+
+- Tap **Saved** to keep or reopen a design on this device. The app saves the source and preview locally. Restoring a design resets the copy count to one. Delete it from Saved when you no longer need it.
+- Android shows **Undo**, **Redo** and **Invert** below the image controls. Windows has them in **Adjust**. Invert reverses black and white inside the image rectangle and leaves the surrounding paper white.
+- Use **Saved → Check barcode** to try reading the final preview. Before printing, the app warns if a barcode read from the source cannot be matched in the preview. This check targets a single code. A code that is unreadable in both images can go undetected. Always scan a real sticker before a batch.
+- Choose more than one copy to print one first, check the sticker and then print the remainder. After an interruption, count the physical stickers before choosing another quantity.
+- A battery percentage after a printer check is the last reported charge, when available.
 
 ## Android
 
@@ -27,13 +41,11 @@ The phone connects directly to the printer. The app checks GitHub for new versio
 
 ## Windows
 
-Use the portable EXE from a writable folder on Windows 10 or 11 with .NET Framework 4.8. The app supports Wi-Fi, paired Bluetooth Classic and USB. Clicking USB or Bluetooth checks the configured printer and roll. Clicking Wi-Fi starts a new search. Click the selected connection again to retry. These checks do not feed paper. The app expects a device profile in `%ProgramData%\PrintSticker\zebra.txt`. Create this plain text file locally with three lines in order.
+Use the portable EXE from a writable folder on Windows 10 or 11 with .NET Framework 4.8. The app supports Wi-Fi, paired Bluetooth Classic and USB. Clicking USB or Bluetooth checks the configured printer and roll. Clicking Wi-Fi starts a new search. Click the selected connection again to retry. These checks do not feed paper. On first use connect the Zebra via USB, approve reading its details and confirm its serial number. The app stores a local printer profile under `%LocalAppData%\PrintSticker`. Repeat with **Settings → Wi-Fi → Set up printer via USB**. Existing installations can still use `%ProgramData%\PrintSticker\zebra.txt`. Keep both files private. Windows checks the latest release on launch and every four hours. To check immediately, choose **Settings → Printer tools → Check for updates**. Newer signed packages are applied on normal exit. The next launch runs the updated version. An update leaves the previous executable next to the app with the .previous extension. Failed downloads leave the app usable offline.
 
-1. The printer serial number as reported by device.unique_id.
-2. The Wi-Fi adapter MAC address with colon separators.
-3. The Bluetooth MAC address with colon separators.
+## Barcode readers
 
-Keep this file private. Existing installations reuse their profiles. Windows checks the latest release on launch and every four hours. To check immediately, choose **Settings → Printer tools → Check for updates**. Newer signed packages are applied on normal exit. The next launch runs the updated version. An update leaves the previous executable next to the app with the .previous extension. Failed downloads leave the app usable offline.
+The builds download [ZXing Core 3.5.3](https://github.com/zxing/zxing) and [ZXing.Net 0.16.11](https://github.com/micjahn/ZXing.Net) from Maven Central and NuGet and check their SHA-256 digests. See [third-party notices](THIRD-PARTY-NOTICES.txt). Barcode reading runs locally.
 
 ## Build and test
 
