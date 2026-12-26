@@ -74,6 +74,30 @@ class SavedLabelsTest {
   Verify(state.SequenceEqual((int[])type.GetMethod("Snapshot",flags).Invoke(ui,null)));
   foreach(string file in Directory.GetFiles(labels))File.Delete(file);
  }
+ // Every built-in label must reach the printer dot for dot, readable, and only on the roll it was drawn for.
+ static void BuiltIn(Form ui,Type type,BindingFlags flags){
+  var rolls=(Array)type.GetField("rolls",flags).GetValue(ui);
+  var height=rolls.GetValue(1).GetType().GetField("h");
+  var open=type.GetMethod("OpenBuiltIn",flags);
+  var decode=type.GetMethod("Decode",BindingFlags.Static|BindingFlags.NonPublic);
+  string[] files=Directory.GetFiles("../labels/premio","*.png");
+  Verify(files.Length==9);
+  foreach(string path in files){
+   string name=Path.GetFileName(path);
+   Verify((bool)open.Invoke(ui,new object[]{name}));
+   var label=(Bitmap)type.GetField("label",flags).GetValue(ui);
+   Verify(label.Width==240&&label.Height==180);
+   using(var art=new Bitmap(path))
+    for(int y=0;y<180;y++)for(int x=0;x<240;x++){
+     bool inside=x>=16&&x<224&&y>=12&&y<168;
+     Verify((label.GetPixel(x,y).R==0)==(inside&&art.GetPixel(x-16,y-12).R==0));
+    }
+   Verify((string)decode.Invoke(null,new object[]{label})=="CODE_128 "+name.Split('-')[0]);
+  }
+  height.SetValue(rolls.GetValue(1),200);
+  Verify(!(bool)open.Invoke(ui,new object[]{Path.GetFileName(files[0])}));
+  height.SetValue(rolls.GetValue(1),180);
+ }
  [STAThread] static void Main(){
   Application.EnableVisualStyles();
   const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
@@ -99,10 +123,11 @@ class SavedLabelsTest {
      var input=(TextBox)views.Single(c=>c.AccessibleName=="Search labels");
      var clear=(Button)views.Single(c=>c.AccessibleName=="Clear search");
      var rows=views.OfType<Panel>().Where(c=>c.Tag is string).ToArray();
-     Verify(rows.Length==9);
+     Verify(rows.Length==18);
      ((Panel)rows[0].Parent).AutoScrollPosition=new Point(0,200);
      input.Text=" rOwN ";f.Refresh();
-     Verify(rows.Count(c=>c.Visible)==1&&rows.Single(c=>c.Visible).Top==0&&clear.Visible);
+     // "Premio Crown" plus the built-in Alpha Brown and Crown Baby hangers.
+     Verify(rows.Count(c=>c.Visible)==3&&rows.First(c=>c.Visible).Top==0&&clear.Visible);
      using(var pic=new Bitmap(f.Width,f.Height)){
       f.DrawToBitmap(pic,new Rectangle(0,0,f.Width,f.Height));
       pic.Save("preview-search.png",System.Drawing.Imaging.ImageFormat.Png);
@@ -112,6 +137,7 @@ class SavedLabelsTest {
      clear.PerformClick();
      Verify(rows.All(c=>c.Visible)&&input.Text==""&&!clear.Visible);
     }
+    BuiltIn(ui,type,flags);
    }
   }finally{Directory.Delete(dir,true);}
  }

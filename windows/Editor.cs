@@ -178,7 +178,7 @@ partial class Sticker {
   try{
    f.KeyPreview=true;
    f.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyData==Keys.Escape){e.SuppressKeyPress=true;f.Close();}};
-   var help=Txt(f,"Click a saved label to reopen it.",12,8,466,26,10,muted);
+   var help=Txt(f,"Click a label to open it. Product labels are listed after your own.",12,8,466,26,10,muted);
    var field=Put(f,new Panel{BackColor=pale,Cursor=Cursors.IBeam},12,40,466,34);
    var search=Put(field,new TextBox{BorderStyle=BorderStyle.None,BackColor=pale,ForeColor=navy,Font=Face(11,false),AccessibleName="Search labels",AccessibleDescription="Search labels"},10,7,416,20);
    Hint(search,"Search labels");field.Click+=delegate{search.Focus();};
@@ -195,12 +195,9 @@ partial class Sticker {
      string[] a=File.ReadAllLines(file);
      int index=int.Parse(a[1]);
      string title=a[0]+"   ·   "+(int.Parse(a[2])/8.0).ToString("0.#")+" × "+(int.Parse(a[3])/8.0).ToString("0.#")+" mm";
-     PictureBox pic;
-     using(var thumb=new Bitmap(path+".thumb"))pic=new PictureBox{Image=new Bitmap(thumb),SizeMode=PictureBoxSizeMode.Zoom};
-     pic.Disposed+=delegate{pic.Image.Dispose();};
-     var row=Put(list,new Panel{Tag=a[0]},0,rows.Count*68,440,60);
-     rows.Add(row);Put(row,pic,0,0,98,60);
-     var reopen=Btn(row,title,105,0,252,60,delegate{
+     Bitmap picture;
+     using(var thumb=new Bitmap(path+".thumb"))picture=new Bitmap(thumb);
+     var row=LabelRow(list,rows,picture,a[0],title,252,delegate{
       try{
        Roll roll=rolls[index];
        if(roll.w.ToString()!=a[2]||roll.h.ToString()!=a[3]||roll.sensor!=a[4]){
@@ -213,7 +210,6 @@ partial class Sticker {
        ResetHistory();f.Close();Status("Loaded "+roll.name+". Check the roll before printing.");
       }catch(Exception ex){LogError(ex);MessageBox.Show(f,"Could not open this label.");}
      });
-     reopen.Name="open";reopen.TextAlign=ContentAlignment.MiddleLeft;reopen.UseMnemonic=false;reopen.AutoEllipsis=true;
      Btn(row,"Delete",364,0,76,60,delegate{
       if(MessageBox.Show(f,"Delete \""+a[0]+"\"? This cannot be undone.","Delete saved label?",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
       if(!DeleteLabel(path)){MessageBox.Show(f,"Could not delete this label. Close other programs using it and try again.");return;}
@@ -224,19 +220,20 @@ partial class Sticker {
     }catch(Exception ex){LogError(ex);unreadable++;}
    }
    if(unreadable>0){help.ForeColor=Color.Firebrick;help.Text=unreadable==1?"1 saved label could not be read and is not shown.":unreadable+" saved labels could not be read and are not shown.";}
-   const string emptyText="No saved labels yet.\nOpen an image, then choose Save label to keep it here.";
-   if(rows.Count==0){
-    if(unreadable==0)help.Visible=false;
-    field.Visible=false;list.SetBounds(12,40,466,398);
-    Txt(list,emptyText,6,12,430,48,10,muted);
-    return f;
+   foreach(string file in BuiltInLabels.Files()){
+    string title=BuiltInLabels.Title(file);
+    LabelRow(list,rows,BuiltInLabels.Image(file),title,title+"   ·   30 × 22.5 mm",335,delegate{
+     try{
+      if(OpenBuiltIn(file))f.Close();
+      else MessageBox.Show(f,"This label needs the 30 × 22.5 mm roll with gaps between stickers.\n\nOpen Settings > Roll setup, choose the second roll and enter these details. Then open this label again.","Different sticker roll");
+     }catch(Exception ex){LogError(ex);MessageBox.Show(f,"Could not open this label.");}
+    });
    }
    var noMatch=Txt(list,"No matching labels.\nTry another name or clear the search.",6,12,430,48,10,muted);
    noMatch.Visible=false;
    // Rows keep their loaded thumbnails. Searching only shows, hides and moves them.
    arrange=delegate{
     string query=search.Text.Trim();
-    if(rows.Count==0)noMatch.Text=emptyText;
     clear.Visible=search.TextLength>0;
     // Row positions are relative to the scroll offset, so return to the top first.
     list.AutoScrollPosition=Point.Empty;
@@ -261,6 +258,24 @@ partial class Sticker {
    f.ActiveControl=search;
    return f;
   }catch(Exception){f.Dispose();throw;}
+ }
+ // Adds a label picture and its open button below the existing rows.
+ static Panel LabelRow(Panel list,List<Panel> rows,Bitmap picture,string search,string title,int width,EventHandler open){
+  var row=Put(list,new Panel{Tag=search},0,rows.Count*68,440,60);rows.Add(row);
+  var pic=Put(row,new PictureBox{Image=picture,SizeMode=PictureBoxSizeMode.Zoom},0,0,98,60);
+  pic.Disposed+=delegate{picture.Dispose();};
+  var button=Btn(row,title,105,0,width,60,open);
+  button.Name="open";button.TextAlign=ContentAlignment.MiddleLeft;button.UseMnemonic=false;button.AutoEllipsis=true;
+  return row;
+ }
+ // Returns false if the second roll no longer has the size these labels were drawn for.
+ bool OpenBuiltIn(string file){
+  Roll roll=rolls[1];
+  if(roll.w!=240||roll.h!=180||roll.sensor!="gap")return false;
+  var image=BuiltInLabels.Image(file);
+  StoreRoll(1,roll);SetImage(image,BuiltInLabels.Title(file));
+  Status("Loaded "+roll.name+". Check the roll before printing.");
+  return true;
  }
  async void Setup(){
   if(busy)return;

@@ -14,7 +14,7 @@ echo "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  $reader"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/classes"
-"$bt/aapt" package -f -M AndroidManifest.xml -S res -I "$jar" -F "$out/app.apk"
+"$bt/aapt" package -f -M AndroidManifest.xml -S res -A ../labels -I "$jar" -F "$out/app.apk"
 javac -encoding UTF-8 --release 8 -cp "$jar:$reader" -d "$out/classes" *.java
 "$bt/d8" --release --min-api 26 --lib "$jar" --output "$out" "$out"/classes/app/zebralabelprint/mobile/*.class "$reader"
 (cd "$out" && zip -q app.apk classes.dex)

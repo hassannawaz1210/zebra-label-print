@@ -1006,12 +1006,9 @@ public class Main extends Activity {
   put(b,first,-1,54,0,0,0,0,8);put(b,all,-1,54,0,0,0,0,4);put(b,cancel,-1,48,0,0,0,0,0);
  }
  void library(){
-  LinearLayout b=sheet("Saved labels","Tap a label to open it. Labels are stored on this phone.");
+  LinearLayout b=sheet("Saved labels","Tap a label to open it. Labels you save are stored on this phone.");
   File[] files=getFilesDir().listFiles((dir,name)->name.matches("label[0-9]+[.]preview"));
-  if(files==null||files.length==0){
-   put(b,text("No saved labels yet.",16,INK,true),-1,-2,0,0,8,0,0);
-   put(b,text("Add an image, then tap Save label to keep it here.",14,MUTED,false),-1,-2,0,0,4,0,12);return;
-  }
+  if(files==null)files=new File[0];
   Arrays.sort(files,Collections.reverseOrder());
   EditText search=new EditText(this);
   ImageView clear=iconButton(Icon.PLUS,MUTED,"Clear search",()->{search.setText("");search.requestFocus();});
@@ -1025,22 +1022,25 @@ public class Main extends Activity {
   List<View> rows=new ArrayList<>();List<String> names=new ArrayList<>();
   for(File file:files){
    String id=file.getName().split("[.]")[0];
-   LinearLayout row=box(false);row.setPadding(0,dp(6),0,dp(6));row.setBackground(touch(WHITE,0,8));
-   ImageView img=new ImageView(this);img.setImageBitmap(BitmapFactory.decodeFile(file.getPath()));
-   img.setBackground(shape(WHITE,LINE,4));img.setPadding(dp(3),dp(3),dp(3),dp(3));
-   put(row,img,76,52,0,0,0,14,0);
-   TextView title=text(prefs.getString(id,"Label"),15,INK,true);
-   title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-   put(row,title,0,-2,1,0,0,4,0);
+   String title=prefs.getString(id,"Label");
+   LinearLayout row=labelRow(BitmapFactory.decodeFile(file.getPath()),title,()->loadLabel(id));
    Button remove=button("Delete",false);remove.setTextSize(14);remove.setTextColor(RED);
-   remove.setBackground(touch(WHITE,0,8));remove.setContentDescription("Delete "+title.getText());
-   row.setContentDescription("Open "+title.getText());
+   remove.setBackground(touch(WHITE,0,8));remove.setContentDescription("Delete "+title);
    tap(remove,()->confirm("Delete saved label?","The original image stays on your phone.","Delete",()->{
     file.delete();deleteFile(id+".png");prefs.edit().remove(id).remove(id+".state").apply();library();
    }));
-   put(row,remove,-2,48,0,0,0,0,0);tap(row,()->loadLabel(id));put(list,row,-1,-2,0,0,0,0,0);
-   rows.add(row);names.add(title.getText().toString().toLowerCase(Locale.ROOT));
+   put(row,remove,-2,48,0,0,0,0,0);put(list,row,-1,-2,0,0,0,0,0);
+   rows.add(row);names.add(title.toLowerCase(Locale.ROOT));
   }
+  try{
+   BuiltInLabels builtIn=new BuiltInLabels(getAssets());
+   for(String file:builtIn.files()){
+    String title=BuiltInLabels.title(file);
+    LinearLayout row=labelRow(builtIn.image(file),title,()->loadBuiltIn(file));
+    put(row,text("Built in",14,MUTED,false),-2,-2,0,0,0,8,0);put(list,row,-1,-2,0,0,0,0,0);
+    rows.add(row);names.add(title.toLowerCase(Locale.ROOT));
+   }
+  }catch(IOException e){message("Could not open the built-in labels. Reinstall the app.",PROBLEM);}
   // Rows keep their decoded thumbnails. Searching only shows or hides them.
   watch(search,()->{
    String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -1059,6 +1059,16 @@ public class Main extends Activity {
   // Open the keyboard only when the search field is tapped.
   sheet.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
   b.setFocusableInTouchMode(true);b.requestFocus();
+ }
+ LinearLayout labelRow(Bitmap picture,String title,Runnable open){
+  LinearLayout row=box(false);row.setPadding(0,dp(6),0,dp(6));row.setBackground(touch(WHITE,0,8));
+  ImageView img=new ImageView(this);img.setImageBitmap(picture);
+  img.setBackground(shape(WHITE,LINE,4));img.setPadding(dp(3),dp(3),dp(3),dp(3));
+  put(row,img,76,52,0,0,0,14,0);
+  TextView name=text(title,15,INK,true);
+  name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  put(row,name,0,-2,1,0,0,4,0);
+  row.setContentDescription("Open "+title);tap(row,open);return row;
  }
  void addSearch(LinearLayout body,EditText search,ImageView clear){
   LinearLayout field=box(false);field.setBackground(shape(BACK,LINE,14));
@@ -1110,6 +1120,14 @@ public class Main extends Activity {
    setRoll(index);resize(Integer.parseInt(a[2]));position(Integer.parseInt(a[4])+shift("x"),Integer.parseInt(a[5])+shift("y"));
    resetHistory();message("Check that "+rollName()+" is loaded.");
   }catch(Exception e){message("Could not open saved label.",PROBLEM);}
+ }
+ void loadBuiltIn(String file){
+  close();
+  try{
+   source=new BuiltInLabels(getAssets()).image(file);
+   turns=0;count=1;threshold=155;inverted=false;
+   setRoll(1);message("Check that "+rollName()+" is loaded.");
+  }catch(IOException e){message("Could not open this label. Reinstall the app.",PROBLEM);}
  }
 
  // ---- Printer jobs ----

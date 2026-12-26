@@ -34,6 +34,12 @@ For example, if every label prints 1 mm too far left on one roll, move that roll
 - Choose more than one copy to print one first, check the sticker and then print the remainder. After an interruption, count the physical stickers before choosing another quantity.
 - A battery percentage after a printer check is the last reported charge, when available.
 
+## Built-in product labels
+
+Both apps include the Premio Plastic product labels, so they work without copying any files. Open **Saved labels** and look for **Built in** on Android, or scroll below your own labels on Windows. Search by product name or code. Opening one selects the 30 × 22.5 mm edge marks roll. On another roll the bars are resized, so scan a test sticker first. Built-in labels cannot be deleted.
+
+The images are in `labels/premio`, named `CODE-Product-Name.png`, and both builds package that folder. To add a product, add a 208 × 156 pixel black-and-white PNG. That size prints at exactly 100% on the edge marks roll. Then update the label counts in the tests and rebuild both apps.
+
 ## Android
 
 Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your printer. The app tries Zebra discovery directly on your local Wi-Fi subnet (up to the local /24) and falls back to broadcast. If discovery fails, enter the address in Settings. Green **Connected** text means that the printer responded in the last minute. Roll warnings are shown separately. For Bluetooth, pair in Android settings first and allow nearby device access.

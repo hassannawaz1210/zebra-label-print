@@ -59,6 +59,7 @@ final class PreviewActivity {
    app.writeLabel(new android.widget.EditText(app),"Premio Crown");
    android.os.SystemClock.sleep(5);
    app.writeLabel(new android.widget.EditText(app),"Twin Cup");
+   builtIn(app);
    app.library();
   }
   if("settings".equals(screen))app.settings();
@@ -92,4 +93,23 @@ final class PreviewActivity {
   if("darkness".equals(screen))app.darkness();
  }
 
+ /** Every built-in label must fit the edge marks roll dot for dot and stay readable. */
+ static void builtIn(Main app){
+  try{
+   BuiltInLabels labels=new BuiltInLabels(app.getAssets());
+   String[] files=labels.files();
+   if(files.length!=9)throw new AssertionError("Built-in labels");
+   for(String file:files){
+    app.loadBuiltIn(file);
+    if(!app.small||app.custom||app.zoom!=100)throw new AssertionError("Built-in roll");
+    Bitmap art=labels.image(file);
+    for(int y=0;y<180;y++)for(int x=0;x<240;x++){
+     boolean inside=x>=16&&x<224&&y>=12&&y<168;
+     int expected=inside?art.getPixel(x-16,y-12):Color.WHITE;
+     if(app.label.getPixel(x,y)!=expected)throw new AssertionError("Built-in dots "+file);
+    }
+    if(!("CODE_128 "+BuiltInLabels.code(file)).equals(Barcode.read(app.label)))throw new AssertionError("Built-in barcode "+file);
+   }
+  }catch(java.io.IOException e){throw new AssertionError(e);}
+ }
 }
