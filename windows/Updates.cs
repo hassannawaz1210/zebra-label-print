@@ -4,8 +4,9 @@ using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 [assembly: AssemblyTitle("Zebra Label Print")]
 [assembly: AssemblyProduct("Zebra Label Print")]
 
@@ -53,19 +54,31 @@ internal static class Updates {
   if(id.Name!="ZebraLabelPrint")throw new InvalidDataException();
   return id.Version;
  }
- static void Check(object state){
+ static readonly object Sync=new object();
+ static Task<string> checking;
+ public static Task<string> CheckAsync(){
+  lock(Sync){
+   if(checking==null||checking.IsCompleted)checking=Task.Run<string>(()=>Check());
+   return checking;
+  }
+ }
+ static string Check(){
   string temp=Path.Combine(Folder,Guid.NewGuid()+".tmp");
   try{
    Directory.CreateDirectory(Folder);
    byte[] package=Download();
-   if(WriteCandidate(package,temp)<=Current)return;
+   var candidate=WriteCandidate(package,temp);
+   if(candidate<=Current)return "You’re up to date.";
    File.WriteAllBytes(temp,package);
    if(File.Exists(Pending))File.Replace(temp,Pending,null);else File.Move(temp,Pending);
-  }catch(Exception ex){System.Diagnostics.Trace.WriteLine(ex.Message);}
+   return "Version "+candidate.ToString(3)+" downloaded. Close and reopen the app to update.";
+  }catch(WebException){return "Can’t reach GitHub. Check your internet connection and try again.";}
+  catch(InvalidDataException){return "The update could not be verified. Nothing was installed.";}
+  catch(Exception ex){System.Diagnostics.Trace.WriteLine(ex.Message);return "Could not prepare the update. Try again later.";}
   finally{try{File.Delete(temp);}catch{}}
  }
  public static void Start(){
-  timer=new System.Threading.Timer(Check,null,0,4*60*60*1000);
+  timer=new System.Threading.Timer(delegate{CheckAsync();},null,0,4*60*60*1000);
  }
  internal static bool Install(string package,string target,Version installed){
   if(!File.Exists(package)||new FileInfo(package).Length>MaxSize)return false;

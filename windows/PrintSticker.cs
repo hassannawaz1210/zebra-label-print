@@ -193,6 +193,7 @@ class Sticker : Form {
   }catch(Exception ex){Failure(ex);}
   finally{busy=false;gear.Enabled=actions.Enabled=settings.Enabled=canvas.Enabled=test.Enabled=wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;print.Enabled=label!=null;}
  }
+ Func<Task<string>> checkUpdates=Updates.CheckAsync;
  void Tools(string proof=null){
   if(busy)return;
   using(var f=new Form{Text="Printer settings",ClientSize=new Size(556,476),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,Font=Font,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
@@ -262,7 +263,7 @@ class Sticker : Form {
     note.Text=a.w==0?"Measure the sticker, select its sensor and calibrate.":(a.pitch>0?DescribePitch(a.pitch)+". ":"")+(pick.SelectedIndex==1?"Check the estimated size before printing.":"Save to use this roll.");
    };
    pick.Items.AddRange(rolls);pick.SelectedIndex=current;
-   var back=Number(tools,244,268,93,1,10,3);
+   var back=Number(tools,244,235,93,1,10,3);
    var activeRoll=Txt(tools,Active.name,24,0,510,38,14,navy,true);
    Action<string> act=async action=>{
     if(working)return;
@@ -294,20 +295,32 @@ class Sticker : Form {
     catch(Exception){note.Text=action=="Save roll"?"Could not save this roll.":"Check the connection and printer before trying again.";}
     finally{working=false;ip.Enabled=manual.Enabled=clear.Enabled=panel.Enabled=true;}
    };
-   Txt(tools,"Check the sensor and sticker spacing",24,52,320,40,10,navy);
-   Btn(tools,"Read settings",354,52,178,40,delegate{act("Read settings");});
-   Txt(tools,"Advance one blank sticker",24,121,320,40,10,navy);
-   Btn(tools,"Feed one",354,121,178,40,delegate{act("Feed one");});
-   Txt(tools,"Print an alignment guide",24,190,320,40,10,navy);
-   Btn(tools,"Test print",354,190,178,40,delegate{act("Test print");});
-   Txt(tools,"Pull paper back (mm)",24,259,212,40,10,navy);
-   Btn(tools,"Retract",354,259,178,40,delegate{act("Retract");});
+   Txt(tools,"Check the sensor and sticker spacing",24,46,320,40,10,navy);
+   Btn(tools,"Read settings",354,46,178,40,delegate{act("Read settings");});
+   Txt(tools,"Advance one blank sticker",24,106,320,40,10,navy);
+   Btn(tools,"Feed one",354,106,178,40,delegate{act("Feed one");});
+   Txt(tools,"Print an alignment guide",24,166,320,40,10,navy);
+   Btn(tools,"Test print",354,166,178,40,delegate{act("Test print");});
+   Txt(tools,"Pull paper back (mm)",24,226,212,40,10,navy);
+   Btn(tools,"Retract",354,226,178,40,delegate{act("Retract");});
    tools.Paint+=delegate(object sender,PaintEventArgs e){
-    using(var pen=new Pen(pale))for(int y=106;y<=244;y+=69)e.Graphics.DrawLine(pen,24,y,532,y);
+    using(var pen=new Pen(pale))for(int y=96;y<=276;y+=60)e.Graphics.DrawLine(pen,24,y,532,y);
    };
    Btn(roll,"Calibrate",24,276,150,42,delegate{act("Calibrate");});
    Btn(roll,"Save roll",367,276,165,42,delegate{act("Save roll");},true);
-   Txt(tools,"Zebra Label Print   ·   v"+Updates.VersionText,24,303,500,30,9,muted);
+   Txt(tools,"Zebra Label Print   ·   v"+Updates.VersionText,24,286,316,40,10,muted);
+   var update=Btn(tools,"Check for updates",354,286,178,40,null);
+   update.Click+=async delegate{
+    if(working||busy)return;
+    update.Enabled=false;
+    update.Text="Checking…";
+    note.Text="";
+    string result=await checkUpdates();
+    if(f.IsDisposed||f.Disposing)return;
+    update.Enabled=true;
+    update.Text="Check for updates";
+    if(tools.Visible)note.Text=result;
+   };
    page(0);
    f.FormClosing+=delegate(object sender,FormClosingEventArgs e){e.Cancel=working;};
    if(proof!=null){
@@ -317,6 +330,10 @@ class Sticker : Form {
      for(int j=0;j<3;j++)if(pages[j].Visible!=(j==p))throw new Exception("Settings tab");
      using(var snap=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(snap,new Rectangle(0,0,f.Width,f.Height));snap.Save(proof+"-setup"+p+".png",System.Drawing.Imaging.ImageFormat.Png);}
     }
+     nav[0].PerformClick();
+     update.PerformClick();
+     if(note.Text!="Update test"||!update.Enabled)throw new Exception("Update button");
+     nav[2].PerformClick();
      find.PerformClick();
      pick.SelectedIndex=1;if(width.Value!=30||height.Value!=22.5M)throw new Exception("Small roll size");
      pick.SelectedIndex=2;if(width.Value!=0||sense.SelectedIndex!=-1)throw new Exception("Third roll");
@@ -885,6 +902,7 @@ class Sticker : Form {
     if(args[0]=="--layout"){
      if(SearchInches(ui.rolls[1])!=2||SearchInches(ui.rolls[0])!=3||MatchesRoll(ui.rolls[0],199)||!MatchesRoll(ui.rolls[1],198))throw new Exception("Roll limits");
 
+     ui.checkUpdates=()=>Task.FromResult("Update test");
      ui.Tools(args[2]);if(searches!=1)throw new Exception("Settings search");ui.ApplyRoll(1,ui.rolls[1]);if(!Zpl(ui.label).Contains("^FO72,0^GFA,5400,5400,30,"))throw new Exception("Small size");
      ui.ApplyRoll(0,ui.rolls[0]);if(!Zpl(ui.label).Contains("^FO0,0^GFA,9744,9744,48,"))throw new Exception("Large size");
      ui.ApplyRoll(1,ui.rolls[1]);ui.SelectConnection(ui.usb);if(ui.LinkName()!="USB")throw new Exception("USB mode");

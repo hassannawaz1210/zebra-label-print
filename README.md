@@ -23,7 +23,7 @@ Use the portable EXE from a writable folder on Windows 10 or 11 with .NET Framew
 2. The Wi-Fi adapter MAC address with colon separators.
 3. The Bluetooth MAC address with colon separators.
 
-Keep this file private. Existing installations reuse their profiles. Windows checks the latest release on launch and every four hours. Newer signed packages are applied on normal exit. The next launch runs the updated version. An update leaves the previous executable next to the app with the .previous extension. Failed downloads leave the app usable offline.
+Keep this file private. Existing installations reuse their profiles. Windows checks the latest release on launch and every four hours. To check immediately, choose **Settings → Printer tools → Check for updates**. Newer signed packages are applied on normal exit. The next launch runs the updated version. An update leaves the previous executable next to the app with the .previous extension. Failed downloads leave the app usable offline.
 
 ## Build and test
 

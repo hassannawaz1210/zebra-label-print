@@ -2,6 +2,7 @@ using System;
 using System.IO;
 class TestUpdate {
  static void Main(string[] args){
+  if(args.Length==0){string result=Updates.CheckAsync().Result;Console.WriteLine(result);if(result!="You’re up to date.")throw new Exception("Manual check failed");}
   var data=args.Length==0?Updates.Download():File.ReadAllBytes(args[0]);
   string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
   Directory.CreateDirectory(dir);
