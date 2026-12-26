@@ -134,6 +134,8 @@ partial class Sticker {
    Txt(f,"Label name",146,12,274,24,10,navy,true);
    var name=Put(f,new TextBox{Text=DefaultLabelName(),MaxLength=60,Font=Face(11,false),BackColor=pale,ForeColor=navy,BorderStyle=BorderStyle.FixedSingle,AccessibleName="Label name"},146,38,274,28);
    var note=Txt(f,"Saves the image, sticker size and adjustments on this PC.",146,70,274,42,9,muted);
+   string hint=note.Text;
+   name.TextChanged+=delegate{note.Text=hint;note.ForeColor=muted;};
    Action<string> retry=message=>{note.ForeColor=Color.Firebrick;note.Text=message;name.Focus();name.SelectAll();};
    var save=Btn(f,"Save label",146,122,150,42,delegate{
     string title=name.Text.Trim();

@@ -50,6 +50,7 @@ class SavedLabelsTest {
    Verify(name.Text.Length>0);
    name.Text="   ";f.AcceptButton.PerformClick();Verify(f.Visible);
    name.Text="Crown test";
+   Verify(!All(f).Any(c=>c.Text=="Enter a name for this label."));
    f.Refresh();
    using(var pic=new Bitmap(f.Width,f.Height)){
     f.DrawToBitmap(pic,new Rectangle(0,0,f.Width,f.Height));
