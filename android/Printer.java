@@ -11,28 +11,44 @@ final class Printer implements Closeable {
  Printer(Closeable c,InputStream i,OutputStream o){link=c;in=i;out=o;}
  public void close() throws IOException{link.close();}
  static void check(boolean ok,String message)throws IOException{if(!ok)throw new IOException(message);}
- static Printer wifi(String ip)throws IOException{
-  check(ip.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}"),"Enter a Wi-Fi address.");
-  Socket socket=new Socket();
+ static Printer wifi(String ip,Socket socket)throws IOException{
   try{
+   check(ip.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}"),"Enter a Wi-Fi address.");
+
    socket.connect(new InetSocketAddress(ip,9100),3500);socket.setSoTimeout(5000);
    return new Printer(socket,socket.getInputStream(),socket.getOutputStream());
   }catch(IOException e){socket.close();throw e;}
  }
- static Set<String> discover()throws IOException{
-  Set<String> found=new LinkedHashSet<>();
-  try(DatagramSocket s=new DatagramSocket()){
-   s.setBroadcast(true);s.setSoTimeout(300);
-   byte[] query={46,44,58,1,0,0};
-   s.send(new DatagramPacket(query,query.length,InetAddress.getByName("255.255.255.255"),4201));
-   long end=System.nanoTime()+2300000000L;
-   while(System.nanoTime()<end){
-    byte[] b=new byte[2048];DatagramPacket p=new DatagramPacket(b,b.length);
-    try{s.receive(p);}catch(SocketTimeoutException e){continue;}
-    if(p.getPort()==4201&&p.getLength()>=12&&b[0]==58&&b[1]==44&&b[2]==46&&new String(b,US_ASCII).contains("ZQ610"))found.add(p.getAddress().getHostAddress());
-   }
+ static int ipv4(InetAddress a){
+  return java.nio.ByteBuffer.wrap(a.getAddress()).getInt();
+ }
+ static boolean isHost(InetAddress self,int prefix,InetAddress other){
+  if(!(self instanceof Inet4Address)||!(other instanceof Inet4Address)||prefix<1||prefix>30)return false;
+  int mask=-1<<(32-prefix),net=ipv4(self)&mask,v=ipv4(other);
+  return (v&mask)==net&&v!=net&&v!=(net|~mask)&&!other.equals(self);
+ }
+ // Same bounded Zebra-only discovery as the desktop app. Try the saved printer first.
+ static List<InetAddress> destinations(InetAddress self,int prefix,String saved)throws IOException{
+  Set<InetAddress> targets=new LinkedHashSet<>();
+  if(!(self instanceof Inet4Address)||prefix<1||prefix>30||self.isLinkLocalAddress())return new ArrayList<>();
+  if(saved.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")){
+   try{
+    InetAddress prior=InetAddress.getByName(saved);
+    if(isHost(self,prefix,prior))targets.add(prior);
+   }catch(UnknownHostException ignored){}
   }
-  return found;
+  int mask=-1<< (32-Math.max(prefix,24));
+  int net=ipv4(self)&mask,last=(net|~mask)-1;
+  for(int value=last;value>net;value--){
+   InetAddress target=InetAddress.getByAddress(java.nio.ByteBuffer.allocate(4).putInt(value).array());
+   if(!target.equals(self))targets.add(target);
+  }
+  return new ArrayList<>(targets);
+ }
+ static boolean zebraReply(DatagramPacket p){
+  byte[] b=p.getData();int i=p.getOffset();
+  return p.getPort()==4201&&p.getLength()>=12&&b[i]==58&&b[i+1]==44&&b[i+2]==46
+    &&new String(b,i,p.getLength(),US_ASCII).toUpperCase(Locale.ROOT).contains("ZQ610");
  }
  void send(String text)throws IOException{out.write((text+"\r\n").getBytes(US_ASCII));out.flush();}
  String ask(String text)throws IOException{
@@ -52,25 +68,34 @@ final class Printer implements Closeable {
   check(v.equals(get(k)),"Could not apply printer settings.");
  }
  void identify()throws IOException{check("ZQ610 Plus".equals(get("device.product_name")),"Choose a ZQ610 Plus.");}
+ int expected;
+ static final class PaperIssue extends IOException{PaperIssue(String s){super(s);}}
+ static void requirePaper(boolean ok,String message)throws IOException{if(!ok)throw new PaperIssue(message);}
  int ready(boolean small,boolean calibrating)throws IOException{
   String[] status=ask("~HS").split("\u0002");
   String[] a=status[1].split(","),b=status[2].split(",");
-  check(b[2].equals("0"),"Close the printer lid.");
-  check(Integer.parseInt(a[4])==0,"Wait for the current print job.");
+  requirePaper(b[2].equals("0"),"Close the printer lid.");
+  requirePaper(Integer.parseInt(a[4])==0,"Wait for the current print job.");
   int length=Integer.parseInt(a[3]);
   if(!calibrating){
-   check(a[1].equals("0")&&a[2].equals("0"),"Check paper and resume the printer.");
-   check(get("media.sense_mode").equals(small?"gap":"bar")&&Math.abs(length-(small?199:226))<=5,"Check the roll and calibrate if needed.");
+   requirePaper(a[1].equals("0")&&a[2].equals("0"),"Check paper and resume the printer.");
+   String sensor=get("media.sense_mode");
+   requirePaper(sensor.equals(small?"gap":"bar"),"Select the matching roll. The printer is set for "+(sensor.equals("bar")?"Full stripe.":"Edge marks."));
+   requirePaper(Math.abs(length-(expected==0?(small?199:226):expected))<=5,"Sticker spacing differs. Check the roll before calibrating.");
   }
   return length;
  }
- void calibrate(boolean small)throws Exception{
+ int calibrate(boolean small)throws Exception{
   ready(small,true);
   set("ezpl.label_length_max",small?"2":"3");
   set("media.type","label");set("media.sense_mode",small?"gap":"bar");
-  send("~JC");Thread.sleep(7000);ready(small,false);
-  check("label".equals(get("media.type")),"Check the roll.");
-  send("^XA^JUS^XZ");
+  send("~JC");Thread.sleep(7000);
+  int measured=ready(small,true);
+  requirePaper(Math.abs(measured-(small?199:226))<=(small?6:12),"Spacing doesn’t match this roll. Check the roll selection.");
+  expected=measured;
+  ready(small,false);
+  requirePaper("label".equals(get("media.type")),"Check the roll.");
+  send("^XA^JUS^XZ");return measured;
  }
  void print(String zpl,boolean small)throws Exception{
   ready(small,false);

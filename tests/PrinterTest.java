@@ -4,6 +4,21 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 public class PrinterTest {
  static void verify(boolean condition){if(!condition)throw new AssertionError();}
  public static void main(String[] args)throws Exception{
+  java.net.InetAddress phone=java.net.InetAddress.getByName("192.0.2.4");
+  java.util.List<java.net.InetAddress> targets=Printer.destinations(phone,24,"192.0.2.9");
+  verify(targets.size()==253&&targets.get(0).getHostAddress().equals("192.0.2.9")&&targets.contains(java.net.InetAddress.getByName("192.0.2.254")));
+  verify(Printer.destinations(phone,25,"192.0.2.200").contains(java.net.InetAddress.getByName("192.0.2.126")));
+  verify(Printer.destinations(phone,25,"192.0.2.200").size()==125);
+  verify(Printer.destinations(phone,31,"").isEmpty());
+  verify(!Printer.isHost(phone,24,java.net.InetAddress.getByName("192.0.2.255")));
+  verify(!Printer.isHost(phone,24,phone));
+  verify(Printer.destinations(phone,16,"").size()==253);
+  verify(!targets.contains(phone));
+  verify(Printer.destinations(phone,25,"").contains(java.net.InetAddress.getByName("192.0.2.42")));
+  byte[] reply=":,.Zebra ZQ610 Plus".getBytes(US_ASCII);
+  java.net.DatagramPacket packet=new java.net.DatagramPacket(reply,reply.length,phone,4201);
+  verify(Printer.zebraReply(packet));
+  packet.setPort(9100);verify(!Printer.zebraReply(packet));
   for(boolean small:new boolean[]{true,false}){
    int w=small?240:384,h=small?180:203;
    int[] pixels=new int[w*h];pixels[0]=0xff000000;

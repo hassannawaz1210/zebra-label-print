@@ -22,3 +22,6 @@ if [[ ! -e "$keys/android.p12" ]]; then
 fi
 "$bt/apksigner" sign --ks "$keys/android.p12" --ks-pass "file:$keys/android.pass" --out ../dist/ZebraLabelPrint.apk "$out/aligned.apk"
 "$bt/apksigner" verify --verbose ../dist/ZebraLabelPrint.apk
+# Publish this alongside the signed APK in each release, including Windows-only releases.
+sed -n 's/.*android:versionCode="\([0-9]*\)" android:versionName="\([0-9.]*\)".*/\1 \2/p' AndroidManifest.xml > ../dist/android-version.txt
+test -s ../dist/android-version.txt

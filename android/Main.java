@@ -118,8 +118,41 @@ public class Main extends Activity {
     kind==PROBLEM?0xffffc46b:0xff9cc6ff));
   });
  }
+ TextView wifiState,btState;
+ int linkState=INFO;
+ final Runnable expire=()->{linkState=INFO;refreshLink();};
+ void showLink(int state){
+  main.removeCallbacks(expire);
+  linkState=state;refreshLink();
+  if(state==OK)main.postDelayed(expire,60000);
+ }
+ LinearLayout connectionTile(boolean isWifi,Runnable action){
+  LinearLayout tile=box(false);
+  tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(10),dp(8),dp(10));
+  put(tile,icon(isWifi?Icon.WIFI:Icon.BLUETOOTH,22,BLUE),24,24,0,0,0,8,0);
+  LinearLayout labels=box(true);
+  put(labels,text(isWifi?"Wi-Fi":"Bluetooth",15,NAVY,true),-2,-2,0,0,0,0,0);
+  TextView detail=text("",12,MUTED,true);
+  if(isWifi)wifiState=detail;else btState=detail;
+  put(labels,detail,-2,-2,0,0,2,0,0);
+  put(tile,labels,-2,-2,0,0,0,0,0);
+  tap(tile,action);controls.add(tile);return tile;
+ }
+ void refreshLink(){
+  for(int i=0;i<2;i++){
+   boolean isWifi=i==0,selected=wireless==isWifi;
+   int state=selected?linkState:INFO;
+   TextView text=isWifi?wifiState:btState;
+   LinearLayout view=isWifi?wifi:bt;
+   String detail=state==OK?"✓ Connected":state==PROBLEM?"Not connected":state==WORKING?"Checking…":selected?"Tap to check":"Tap to connect";
+   text.setText(detail);text.setTextColor(state==OK?0xff067247:state==PROBLEM?0xffb33120:MUTED);
+   view.setContentDescription((isWifi?"Wi-Fi":"Bluetooth")+", "+detail);
+   mark(view,selected);
+   if(state==OK)view.setBackground(touch(0xffe8f8f0,0xff14815a,14));
+  }
+ }
  void refresh(){
-  mark(wifi,wireless);mark(bt,!wireless);markRoll(wide,!small);markRoll(edge,small);
+  refreshLink();markRoll(wide,!small);markRoll(edge,small);
   for(View v:controls)enable(v,!busy);
   enable(minus,!busy&&count>1);enable(plus,!busy&&count<99);
   copies.setText(String.valueOf(count));copies.setContentDescription(count+(count==1?" sticker":" stickers"));
@@ -152,8 +185,8 @@ public class Main extends Activity {
   put(page,footer(),-1,-2,0,0,0,0,0);
 
   LinearLayout modes=box(false);
-  wifi=put(modes,tile(Icon.WIFI,"Wi-Fi",false,this::find),0,-1,1,0,0,5,0);wifi.setMinimumHeight(dp(50));
-  bt=put(modes,tile(Icon.BLUETOOTH,"Bluetooth",false,this::paired),0,-1,1,5,0,0,0);bt.setMinimumHeight(dp(50));
+  wifi=put(modes,connectionTile(true,this::find),0,-1,1,0,0,5,0);wifi.setMinimumHeight(dp(50));
+  bt=put(modes,connectionTile(false,this::paired),0,-1,1,5,0,0,0);bt.setMinimumHeight(dp(50));
   put(root,modes,-1,-2,0,0,0,0,14);
 
   stage=new FrameLayout(this);preview=new LabelView(this);stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
@@ -240,7 +273,13 @@ public class Main extends Activity {
  void select(boolean value){
   if(value==small)return;
   small=value;prefs.edit().putBoolean("small",value).apply();fit();refresh();
-  message("Changed rolls? Calibrate once in Settings.");
+  message("Selected "+(small?"Edge marks":"Full stripe")+".");
+  promptCalibration();
+ }
+ void promptCalibration(){
+  String name=small?"Edge marks":"Full stripe";
+  String hint=small?"Check for short marks at the edge.":"Check for a stripe across the entire roll.";
+  confirm("Calibrate "+name+"?",hint+" Several stickers may feed. Cancel to keep the selection without moving paper.","Calibrate now",()->job("Calibrate"));
  }
  void choose(){
   try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),1);}
@@ -335,6 +374,50 @@ public class Main extends Activity {
  void confirm(String question,String detail,String yes,Runnable action){
   actions(sheet(question,detail),yes,()->{close();action.run();});
  }
+ Updates updates;
+ boolean checking,manualCheck;
+ @Override protected void onResume(){
+  super.onResume();
+  if(updates==null)updates=new Updates(this);
+  long elapsed=System.currentTimeMillis()-prefs.getLong("lastUpdateCheck",0);
+  if(elapsed<0||elapsed>=86400000L)checkUpdates(false);
+ }
+ void checkUpdates(boolean manual){
+  if(manual){manualCheck=true;message("Checking for updates…",WORKING);}
+  if(checking)return;
+  checking=true;
+  new Thread(()->{
+   try{
+    String next=updates.check();
+    prefs.edit().putLong("lastUpdateCheck",System.currentTimeMillis()).putString("availableUpdate",next).apply();
+    main.post(()->finishCheck(next,false));
+   }catch(Exception e){main.post(()->finishCheck(null,true));}
+  }).start();
+ }
+ void finishCheck(String next,boolean failed){
+  checking=false;
+  boolean requested=manualCheck;manualCheck=false;
+  if(isDestroyed()||isFinishing()||busy)return;
+  if(failed){
+   if(requested)message("Can’t reach GitHub. Check your internet connection.",PROBLEM);
+   return;
+  }
+  if(next==null){
+   if(requested)message("Up to date  ·  v"+updates.installed,OK);
+   return;
+  }
+  if(!hasWindowFocus()||(sheet!=null&&sheet.isShowing())){
+   if(requested)message("Update available in Settings.");
+   return;
+  }
+  message("Update available  ·  v"+next);
+  confirm("Update to version "+next+"?","Download the signed Android app from GitHub. Open the download and choose Update to keep your settings.","Download",()->{
+   try{
+    android.net.Uri url=android.net.Uri.parse(Updates.RELEASES+"download/v"+next+"/ZebraLabelPrint.apk");
+    startActivity(new Intent(Intent.ACTION_VIEW,url));
+   }catch(ActivityNotFoundException e){message("Open GitHub in your browser to download the update.",PROBLEM);}
+  });
+ }
  void settings(){
   String name=small?"Edge marks":"Full stripe";
   LinearLayout b=sheet("Printer settings","");
@@ -342,11 +425,13 @@ public class Main extends Activity {
   option(b,Icon.EDIT,"Wi-Fi address",host.isEmpty()?"Not set":host,this::manual);
   option(b,Icon.DARKNESS,"Darkness","Make the image lighter or darker",this::darkness);
   option(b,Icon.CALIBRATE,"Calibrate selected roll",name+" · after changing rolls",
-   ()->confirm("Calibrate "+name.toLowerCase(Locale.ROOT)+"?","Check this roll is loaded. Several stickers may feed.","Calibrate",()->job("Calibrate")));
+   this::promptCalibration);
   option(b,Icon.FEED,"Feed one sticker","Move the paper forward",
    ()->confirm("Feed one sticker?","One blank sticker will come out.","Feed",()->job("Feed")));
   option(b,Icon.RETRACT,"Retract 3 mm","Pull the paper back slightly",
    ()->confirm("Pull paper back 3 mm?","Make sure nothing is holding the paper.","Retract",()->job("Retract")));
+  String latest=prefs.getString("availableUpdate",null);
+  option(b,Icon.ROTATE,"Check for updates",latest==null?"Version "+updates.installed:"Version "+latest+" available",()->checkUpdates(true));
  }
 
  // ---- Connection ----
@@ -366,19 +451,19 @@ public class Main extends Activity {
  void connect(String ip){wireless=true;host=ip;refresh();job("Check");}
  void find(){
   if(busy)return;
-  busy=true;wireless=true;refresh();message("Finding printers…",WORKING);
+  busy=true;wireless=true;showLink(WORKING);refresh();message("Finding printers…",WORKING);
   new Thread(()->{
    Set<String> found=new LinkedHashSet<>();
-   try{found.addAll(Printer.discover());}catch(Exception ignored){}
+   try{found.addAll(new WifiPrinter(this).discover(host));}catch(Exception ignored){}
    main.post(()->{
     busy=false;if(isDestroyed()||isFinishing())return;
     refresh();
     if(found.isEmpty()){
      if(!host.isEmpty()){connect(host);return;}
-     message("No Wi-Fi printer found. Enter its address.",PROBLEM);manual();return;
+     showLink(PROBLEM);message("No Wi-Fi printer found. Enter its address.",PROBLEM);manual();return;
     }
     if(found.size()==1){connect(found.iterator().next());return;}
-    message("Choose your printer");
+    showLink(INFO);message("Choose your printer");
     LinearLayout body=sheet("Choose your printer",found.size()+" printers found on Wi-Fi.");
     for(String ip:found)option(body,Icon.PRINTER,"Zebra ZQ610",ip.equals(host)?ip+" · last used":ip,()->connect(ip));
    });
@@ -393,7 +478,7 @@ public class Main extends Activity {
   if(!allowed()){requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"},3);return;}
   BluetoothAdapter a=BluetoothAdapter.getDefaultAdapter();
   if(a==null){message("This phone does not have Bluetooth.",PROBLEM);return;}
-  if(!a.isEnabled()){bluetoothHelp("Turn on Bluetooth","Turn it on in phone settings, then come back.");return;}
+  if(!a.isEnabled()){if(!wireless)showLink(PROBLEM);bluetoothHelp("Turn on Bluetooth","Turn it on in phone settings, then come back.");return;}
   Set<BluetoothDevice> devices=a.getBondedDevices();
   if(devices==null||devices.isEmpty()){bluetoothHelp("Pair your Zebra first","Pair the printer in phone settings, then come back.");return;}
   LinearLayout body=sheet("Choose your Zebra","Printers and devices paired with this phone.");
@@ -412,7 +497,7 @@ public class Main extends Activity {
   });
  }
  Printer open()throws Exception{
-  if(wireless)return Printer.wifi(host);
+  if(wireless)return new WifiPrinter(this).connect(host);
   BluetoothSocket socket=BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mac).createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"));
   Runnable timeout=()->{try{socket.close();}catch(Exception ignored){}};
   main.postDelayed(timeout,15000);
@@ -429,7 +514,7 @@ public class Main extends Activity {
   if(!wireless&&(!allowed()||mac.isEmpty())){paired();return;}
   int total=count;Bitmap art=label;boolean marks=small;
   busy=true;stop=false;batch=printing&&total>1;
-  halt.setText("Stop");enable(halt,true);refresh();message("Checking printer…",WORKING);
+  showLink(WORKING);halt.setText("Stop");enable(halt,true);refresh();message("Checking printer…",WORKING);
   new Thread(()->{
    int done=0;
    try(Printer p=open()){
@@ -437,8 +522,10 @@ public class Main extends Activity {
     main.postDelayed(timeout,20000);
     try{
      p.identify();
+     p.expected=prefs.getInt(marks?"gapPitch":"barPitch",marks?199:226);
+     main.post(()->showLink(OK));
      prefs.edit().putBoolean("wifi",wireless).putString(wireless?"ip":"bt",wireless?host:mac).apply();
-     if(task.equals("Calibrate")){message("Calibrating…",WORKING);p.calibrate(marks);message("Roll calibrated",OK);}
+     if(task.equals("Calibrate")){message("Calibrating…",WORKING);int pitch=p.calibrate(marks);prefs.edit().putInt(marks?"gapPitch":"barPitch",pitch).apply();message("Roll calibrated",OK);}
      else if(task.equals("Retract")){p.ready(marks,true);p.send("! U1 REVERSE 24");message("Check the paper edge.");}
      else if(task.equals("Feed")){p.ready(marks,false);p.send("~PH");message("Check that one sticker moved.");}
      else if(printing){
@@ -452,10 +539,11 @@ public class Main extends Activity {
      }else{p.ready(marks,false);message("Printer ready",OK);}
     }finally{main.removeCallbacks(timeout);}
    }catch(Exception e){
+    if(!(e instanceof Printer.PaperIssue))main.post(()->showLink(PROBLEM));
     message((printing?"Confirmed "+done+" of "+total+". Check stickers before retrying. ":"")
-     +(e.getClass()==IOException.class?e.getMessage():"Check the printer connection."),PROBLEM);
+     +(e instanceof Printer.PaperIssue||e.getClass()==IOException.class?e.getMessage():"Check the printer connection."),PROBLEM);
    }finally{main.post(()->{busy=false;batch=false;refresh();});}
   }).start();
  }
- @Override protected void onDestroy(){stop=true;close();super.onDestroy();}
+ @Override protected void onDestroy(){main.removeCallbacks(expire);stop=true;close();super.onDestroy();}
 }
