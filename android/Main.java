@@ -360,6 +360,7 @@ public class Main extends Activity {
   editRoll.setBackground(touch(new InsetDrawable(shape(WHITE,LINE,16),dp(8)),0x1f1b1d1f));
   ((FrameLayout)customButton.getChildAt(0)).addView(editRoll,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.BOTTOM|Gravity.END));
   put(root,rolls,-1,-2,0,0,0,0,0);
+  updates=new Updates(this);
   setContentView(page);refresh();
  }
  /** App name with saved labels and settings, above the two ways to connect. */
@@ -687,7 +688,6 @@ public class Main extends Activity {
  boolean checking,manualCheck;
  @Override protected void onResume(){
   super.onResume();
-  if(updates==null)updates=new Updates(this);
   long elapsed=System.currentTimeMillis()-prefs.getLong("lastUpdateCheck",0);
   if(elapsed<0||elapsed>=86400000L)checkUpdates(false);
  }
