@@ -30,5 +30,6 @@ jobs:
             windows/ZebraLabelPrint.exe
             windows/preview.png
             windows/preview-edit.png
+            windows/preview-setup1.png
           if-no-files-found: error
           retention-days: 5

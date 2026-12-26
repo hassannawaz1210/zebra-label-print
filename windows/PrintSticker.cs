@@ -115,11 +115,7 @@ partial class Sticker : Form {
    if(action!="Test print")throw new Attention("Unknown action.");
    using(var image=new Bitmap(r.w,r.h)){
     using(var g=Graphics.FromImage(image)){
-     g.Clear(Color.White);g.TranslateTransform(r.x,r.y);
-     int x=r.w/2,y=r.h/2;
-     using(var pen=new Pen(Color.Black,2)){
-      g.DrawRectangle(pen,12,12,r.w-25,r.h-25);g.DrawLine(pen,x-11,y,x+11,y);g.DrawLine(pen,x,y-11,x,y+11);
-     }
+     g.Clear(Color.White);DrawGuide(g,r,Color.Black,2);
     }
     long before=long.Parse(Get(s,"odometer.total_label_count"));
     Send(s,Zpl(image));System.Threading.Thread.Sleep(3200);
@@ -131,6 +127,11 @@ partial class Sticker : Form {
  static NumericUpDown Number(Control p,int x,int y,int width,int min,int max,int initial){
   var n=new NumericUpDown{BackColor=pale,BorderStyle=BorderStyle.FixedSingle,Minimum=min,Maximum=max,DecimalPlaces=1,Increment=0.5M,Value=initial};
   return Put(p,n,x,y,width,30);
+ }
+ // Reads text while it is being typed. Reading Value here would reformat the unfinished number.
+ static int TypedDots(NumericUpDown input,int previous){
+  decimal mm;
+  return decimal.TryParse(input.Text,out mm)?(int)Math.Round(Math.Max(input.Minimum,Math.Min(input.Maximum,mm))*8):previous;
  }
  readonly ToolTip tips=new ToolTip();
  Panel choices,edits;
@@ -190,8 +191,12 @@ partial class Sticker : Form {
   }
  }
  void ApplyRoll(int i,Roll r){
+  bool sameSize=i==current&&r.w==W&&r.h==H;
   rolls[i]=r;current=i;dimension.Text=r.Describe();DrawRolls();
-  moveX=moveY=0;loading=true;size.Value=100;loading=false;RefreshImage();ResetHistory();canvas.Invalidate();Light("Not checked",muted);
+  // Alignment changes keep the image size, position and undo history.
+  if(sameSize)RefreshImage();
+  else{moveX=moveY=0;loading=true;size.Value=100;loading=false;RefreshImage();ResetHistory();}
+  canvas.Invalidate();Light("Not checked",muted);
  }
  void SelectRoll(int i){
   if(busy)return;
@@ -212,22 +217,22 @@ partial class Sticker : Form {
    string host=(connection==usb)?UsbHost:null;
    if((connection==wifi)){string hint=address.Text.Trim();host=await Task.Run(()=>Discover(hint));address.Text=host;SaveConnection();}
    await Task.Run(()=>Tool(host,"Calibrate",r,0));
-   StoreRoll(i,r);Success();Status(source==null?"Roll calibrated. Choose an image.":"Roll calibrated. Image fitted to the sticker.");
+   StoreRoll(i,r);Success();Status(source==null?"Roll calibrated. Choose an image.":"Roll calibrated. Check the preview before printing.");
   }catch(Exception ex){Failure(ex);}
   finally{busy=false;gear.Enabled=actions.Enabled=settings.Enabled=canvas.Enabled=test.Enabled=wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;print.Enabled=label!=null;}
  }
  Func<Task<string>> checkUpdates=Updates.CheckAsync;
  void Tools(string proof=null){
   if(busy)return;
-  using(var f=new Form{Text="Printer settings",ClientSize=new Size(556,476),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,Font=Font,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
-   var panel=Put(f,new Panel(),0,0,556,412);
+  using(var f=new Form{Text="Printer settings",ClientSize=new Size(556,536),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,Font=Font,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+   var panel=Put(f,new Panel(),0,0,556,476);
    var tabs=Put(panel,new Panel{BackColor=pale},22,18,512,44);
-   var tools=Put(panel,new Panel(),0,76,556,336);
-   var roll=Put(panel,new Panel(),0,76,556,336);
-   var network=Put(panel,new Panel(),0,76,556,336);
+   var tools=Put(panel,new Panel(),0,76,556,400);
+   var roll=Put(panel,new Panel(),0,76,556,400);
+   var network=Put(panel,new Panel(),0,76,556,400);
    var pages=new[]{tools,roll,network};
    var nav=new Button[3];
-   var note=Txt(f,"",24,414,508,52,10,navy);
+   var note=Txt(f,"",24,478,508,52,10,navy);
    Action<int> page=selected=>{
     note.Text="";
     for(int k=0;k<3;k++){
@@ -258,17 +263,32 @@ partial class Sticker : Form {
    Btn(network,"Set up printer via USB",24,286,260,40,delegate{if(panel.Enabled){f.Close();BeginInvoke(new Action(Setup));}});
    Txt(roll,"Roll",24,0,245,24,10,navy,true);
    Txt(roll,"Detect stickers by",290,0,242,24,10,navy,true);
-   var pick=Put(roll,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},24,29,250,32);
-   var sense=Put(roll,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},290,29,242,32);
+   var pick=Put(roll,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},24,26,250,32);
+   var sense=Put(roll,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},290,26,242,32);
    sense.Items.AddRange(new object[]{"Black marks on the back","Gaps between stickers"});
-   Txt(roll,"Name",24,70,245,24,10,navy);Txt(roll,"Width (mm)",290,70,114,24,10,navy);Txt(roll,"Height (mm)",418,70,114,24,10,navy);
-   var name=Put(roll,new TextBox{MaxLength=32,BackColor=pale,BorderStyle=BorderStyle.FixedSingle},24,99,250,28);
-   var width=Number(roll,290,99,114,0,48,0);var height=Number(roll,418,99,114,0,100,0);
-   Txt(roll,"Measure the sticker without the gap. Maximum width is 48 mm.",24,126,510,26,9,muted);
-   Txt(roll,"Move right (mm)",24,169,154,24,10,navy);Txt(roll,"Move down (mm)",197,169,164,24,10,navy);
-   var dx=Number(roll,24,198,150,-4,4,0);var dy=Number(roll,197,198,150,-4,4,0);
-   Btn(roll,"Center",367,193,165,34,delegate{dx.Value=dy.Value=0;});
-   Txt(roll,"Use negative values to move left or up.",24,228,510,24,9,muted);
+   Txt(roll,"Name",24,60,245,24,10,navy);Txt(roll,"Width (mm)",290,60,114,24,10,navy);Txt(roll,"Height (mm)",418,60,114,24,10,navy);
+   var name=Put(roll,new TextBox{MaxLength=32,BackColor=pale,BorderStyle=BorderStyle.FixedSingle},24,86,250,28);
+   var width=Number(roll,290,86,114,0,48,0);var height=Number(roll,418,86,114,0,100,0);
+   var alignment=Put(roll,new AlignmentPreview{AccessibleName="Print alignment preview"},24,132,290,208);
+   Txt(roll,"Print alignment",328,128,204,26,11,navy,true);
+   Txt(roll,"Print a test. If it is off center, drag the guide the other way and test again.",328,154,204,66,9,muted);
+   Txt(roll,"Right (mm)",328,222,96,24,10,navy);Txt(roll,"Down (mm)",436,222,96,24,10,navy);
+   var dx=Number(roll,328,248,96,-4,4,0);var dy=Number(roll,436,248,96,-4,4,0);
+   dx.DecimalPlaces=dy.DecimalPlaces=2;dx.Increment=dy.Increment=0.25M;
+   dx.AccessibleName="Move right in millimeters";dy.AccessibleName="Move down in millimeters";
+   Txt(roll,"Use minus for left or up.",328,277,204,24,9,muted);
+   Btn(roll,"Reset to center",328,306,204,34,delegate{dx.Value=dy.Value=0;});
+   EventHandler updateAlignment=delegate{
+    var draft=alignment.Draft;
+    alignment.UpdateDraft(TypedDots(width,draft.w),TypedDots(height,draft.h),TypedDots(dx,draft.x),TypedDots(dy,draft.y));
+   };
+   foreach(var input in new[]{width,height,dx,dy})input.TextChanged+=updateAlignment;
+   alignment.Dragged+=delegate{
+    // Reading Value first finishes any typed edit, so it cannot replace the dragged position.
+    decimal right=alignment.Draft.x/8M,down=alignment.Draft.y/8M;
+    if(dx.Value!=right)dx.Value=right;
+    if(dy.Value!=down)dy.Value=down;
+   };
    bool working=false;
    var find=Btn(network,"Auto-detect",358,0,174,40,async delegate{
     if(working||busy)return;
@@ -283,7 +303,7 @@ partial class Sticker : Form {
    pick.SelectedIndexChanged+=delegate{
     if(pick.SelectedIndex<0)return;Roll a=rolls[pick.SelectedIndex];name.Text=a.w==0?"Roll 3":a.name;sense.SelectedIndex=a.sensor=="bar"?0:a.sensor=="gap"?1:-1;
     width.Value=Math.Round(a.w/8M,1);height.Value=Math.Round(a.h/8M,1);dx.Value=a.x/8M;dy.Value=a.y/8M;
-    note.Text=a.w==0?"Measure the sticker, select its sensor and calibrate.":(a.pitch>0?DescribePitch(a.pitch)+". ":"")+(pick.SelectedIndex==1?"Check the estimated size before printing.":"Save to use this roll.");
+    note.Text=a.w==0?"Measure the sticker without the gap (up to 48 mm wide). Choose how to detect it, then calibrate.":(a.pitch>0?DescribePitch(a.pitch)+". ":"")+(pick.SelectedIndex==1?"Check the estimated size before printing.":"Save to use this roll.");
    };
    pick.Items.AddRange(rolls);pick.SelectedIndex=current;
    var back=Number(tools,244,235,93,1,10,3);
@@ -329,8 +349,9 @@ partial class Sticker : Form {
    tools.Paint+=delegate(object sender,PaintEventArgs e){
     using(var pen=new Pen(pale))for(int y=96;y<=276;y+=60)e.Graphics.DrawLine(pen,24,y,532,y);
    };
-   Btn(roll,"Calibrate",24,276,150,42,delegate{act("Calibrate");});
-   Btn(roll,"Save roll",367,276,165,42,delegate{act("Save roll");},true);
+   Btn(roll,"Calibrate",24,352,138,42,delegate{act("Calibrate");});
+   Btn(roll,"Test print",176,352,138,42,delegate{act("Test print");});
+   Btn(roll,"Save roll",328,352,204,42,delegate{act("Save roll");},true);
    Txt(tools,"Zebra Label Print   ·   v"+Updates.VersionText,24,286,316,40,10,muted);
    var update=Btn(tools,"Check for updates",354,286,178,40,null);
    update.Click+=async delegate{
@@ -353,6 +374,18 @@ partial class Sticker : Form {
      for(int j=0;j<3;j++)if(pages[j].Visible!=(j==p))throw new Exception("Settings tab");
      using(var snap=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(snap,new Rectangle(0,0,f.Width,f.Height));snap.Save(proof+"-setup"+p+".png",System.Drawing.Imaging.ImageFormat.Png);}
     }
+     nav[1].PerformClick();
+     dx.Value=1.25M;dy.Value=-0.75M;
+     if(alignment.Draft.x!=10||alignment.Draft.y!=-6)throw new Exception("Guide input sync");
+     var mouse=typeof(AlignmentPreview);
+     var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+     foreach(string nameOfEvent in new[]{"OnMouseDown","OnMouseMove","OnMouseUp"}){
+      int x=nameOfEvent=="OnMouseDown"?145:240;
+      mouse.GetMethod(nameOfEvent,flags).Invoke(alignment,new object[]{new MouseEventArgs(MouseButtons.Left,1,x,96,0)});
+     }
+     if(dx.Value!=4M||dy.Value!=-0.75M)throw new Exception("Guide drag bounds");
+     mouse.GetMethod("OnMouseDown",flags).Invoke(alignment,new object[]{new MouseEventArgs(MouseButtons.Left,2,145,96,0)});
+     if(dx.Value!=0||dy.Value!=0)throw new Exception("Guide reset");
      nav[0].PerformClick();
      update.PerformClick();
      if(note.Text!="Update test"||!update.Enabled)throw new Exception("Update button");
@@ -779,7 +812,8 @@ partial class Sticker : Form {
   RefreshImage();
  }
  TrackBar size=new TrackBar();
- Label fileName,level,percent;
+ Label fileName;
+ NumericUpDown toneInput,sizeInput;
  Button test;
  volatile bool stopping;
  bool loading;
@@ -808,14 +842,15 @@ partial class Sticker : Form {
  }
  void Status(string text,bool failed=false){info.ForeColor=failed?Color.Firebrick:navy;info.Text=text;}
  void RefreshImage(){
-  level.Text=tone.Value.ToString();percent.Text=size.Value+"%";
+  if(toneInput.Value!=tone.Value)toneInput.Value=tone.Value;
+  if(sizeInput.Value!=size.Value)sizeInput.Value=size.Value;
   if(loading||source==null)return;
   if(centered!=null)centered.Dispose();
   centered=Fit(source,style,tone.Value,size.Value);
   if(label==null||label.Width!=W||label.Height!=H){
    if(label!=null)label.Dispose();label=new Bitmap(W,H);
   }
-  Place(moveX+Active.x,moveY+Active.y);Record();
+  Place(moveX+Active.x,moveY+Active.y,true);Record();
   Status("");print.Enabled=true;
  }
  void SetImage(Bitmap im,string title){
@@ -869,6 +904,12 @@ partial class Sticker : Form {
  }
  void Slider(TrackBar t,int min,int max,int start,int top){
   t.AutoSize=false;t.Minimum=min;t.Maximum=max;t.Value=start;t.TickStyle=TickStyle.None;t.BackColor=Color.White;Put(edits,t,15,top,262,31);t.ValueChanged+=delegate{RefreshImage();};
+ }
+ NumericUpDown SliderInput(TrackBar slider,string title,int min,int max,int initial,int top){
+  var input=Number(edits,196,top,72,min,max,initial);
+  input.DecimalPlaces=0;input.Increment=1;input.TextAlign=HorizontalAlignment.Right;input.AccessibleName=title;
+  input.ValueChanged+=delegate{if(!loading)slider.Value=(int)input.Value;};
+  return input;
  }
  public Sticker(string file){
   LoadRolls();Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Zebra Label Print   |   ZQ610 Plus";Font=Face(10,false);AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(912,566);
@@ -965,8 +1006,10 @@ partial class Sticker : Form {
   }
   tips.SetToolTip(invert,"Swap black and white");HistoryButtons();
 
-  Txt(edits,"Darkness",20,114,140,24,10,navy,true);level=Txt(edits,"155",202,114,66,24,10,blue,true);level.TextAlign=ContentAlignment.MiddleRight;
-  Txt(edits,"Image size",20,179,140,24,10,navy,true);percent=Txt(edits,"100%",193,179,75,24,10,blue,true);percent.TextAlign=ContentAlignment.MiddleRight;
+  tips.SetToolTip(Txt(edits,"Darkness",20,113,170,24,10,navy,true),"Drag the slider or type 20 to 245. Higher is darker.");
+  tips.SetToolTip(Txt(edits,"Image size (%)",20,178,170,24,10,navy,true),"Drag the slider or type 25 to 100");
+  toneInput=SliderInput(tone,"Darkness",20,245,155,112);
+  sizeInput=SliderInput(size,"Image size percent",25,100,100,177);
   Slider(tone,20,245,155,140);Slider(size,25,100,100,205);Style(0);
   Txt(settings,"Copies",20,244,100,26,11,navy,true);Txt(settings,"1 – 99",184,244,84,26,9,muted).TextAlign=ContentAlignment.MiddleRight;
   count.Minimum=1;count.Maximum=99;count.Font=Face(15,true);count.TextAlign=HorizontalAlignment.Center;
@@ -1030,6 +1073,12 @@ partial class Sticker : Form {
     if(args[0]=="--layout"){
      if(SearchInches(ui.rolls[1])!=2||SearchInches(ui.rolls[0])!=3||MatchesRoll(ui.rolls[0],199)||!MatchesRoll(ui.rolls[1],198))throw new Exception("Roll limits");
 
+     ui.sizeInput.Value=73;ui.toneInput.Value=125;
+     if(ui.size.Value!=73||ui.tone.Value!=125)throw new Exception("Edit inputs");
+     ui.ApplyRoll(0,new Roll("Aligned","bar",384,203,226){x=4,y=-2});
+     if(ui.size.Value!=73||ui.placed.X!=4||ui.placed.Y!=-2)throw new Exception("Alignment reset edits");
+     ui.ApplyRoll(0,new Roll("Roll 1 – Wide Black Stripe","bar",384,203,226));
+     ui.size.Value=100;ui.tone.Value=155;
      ui.checkUpdates=()=>Task.FromResult("Update test");
      ui.Tools(args[2]);if(searches!=1)throw new Exception("Settings search");ui.ApplyRoll(1,ui.rolls[1]);if(!Zpl(ui.label).Contains("^FO72,0^GFA,5400,5400,30,"))throw new Exception("Small size");
      ui.ApplyRoll(0,ui.rolls[0]);if(!Zpl(ui.label).Contains("^FO0,0^GFA,9744,9744,48,"))throw new Exception("Large size");
