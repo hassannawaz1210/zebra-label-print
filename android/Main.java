@@ -7,6 +7,8 @@ import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.*;
 import android.text.InputType;
@@ -16,9 +18,11 @@ import java.io.*;
 import java.util.*;
 
 public class Main extends Activity {
- static final int NAVY=0xff0f2747,BLUE=0xff1560d4,PALE=0xffe8f0fd,WHITE=Color.WHITE,
-  BACK=0xfff4f7fc,LINE=0xffd5dfed,MUTED=0xff53667f,OFF=0xff7288a6;
- static final int INFO=0,WORKING=1,OK=2,PROBLEM=3;
+ // Neutral surfaces. Blue is kept for Print and for whatever is selected. PALE is the mat behind stickers.
+ static final int INK=0xff1b1d1f,BLUE=0xff1257c9,PALE=0xffe9eae7,WHITE=Color.WHITE,
+  BACK=0xfff3f4f2,LINE=0xffdcdeda,MUTED=0xff5b605e,OFF=0xff858a87,GREEN=0xff067247,RED=0xffb3261e;
+ /** INFO and OK are short toasts. WORKING shows progress. PROBLEM and NOTICE stay until dismissed. */
+ static final int INFO=0,WORKING=1,OK=2,PROBLEM=3,NOTICE=4;
  LinearLayout history;
  LinearLayout root,wifi,bt,wide,edge,tools,stepper;
  FrameLayout stage;
@@ -43,11 +47,18 @@ public class Main extends Activity {
  int size(int x){return x>0?dp(x):x;}
  GradientDrawable shape(int fill,int stroke,int radius){
   GradientDrawable g=new GradientDrawable();g.setColor(fill);g.setCornerRadius(dp(radius));
-  if(stroke!=0)g.setStroke(dp(1.5f),stroke);
+  if(stroke!=0)g.setStroke(dp(1),stroke);
   return g;
  }
  Drawable touch(Drawable shape,int ripple){return new RippleDrawable(ColorStateList.valueOf(ripple),shape,null);}
- Drawable touch(int fill,int stroke,int radius){return touch(shape(fill,stroke,radius),0x261560d4);}
+ Drawable touch(int fill,int stroke,int radius){return touch(shape(fill,stroke,radius),0x1f1b1d1f);}
+ /** Flat tab with a line under it. The line is thicker and blue for the connection in use. */
+ Drawable tab(boolean selected){
+  LayerDrawable layers=new LayerDrawable(new Drawable[]{shape(WHITE,0,0),shape(selected?BLUE:LINE,0,0)});
+  layers.setLayerGravity(1,Gravity.BOTTOM|Gravity.FILL_HORIZONTAL);layers.setLayerHeight(1,dp(selected?2:1));
+  return touch(layers,0x1f1b1d1f);
+ }
+ View rule(){View v=new View(this);v.setBackgroundColor(LINE);return v;}
  <T extends View> T put(LinearLayout parent,T v,int w,int h,float weight,int l,int t,int r,int b){
   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(size(w),size(h),weight);
   p.setMargins(dp(l),dp(t),dp(r),dp(b));parent.addView(v,p);return v;
@@ -68,22 +79,27 @@ public class Main extends Activity {
  }
  ImageView iconButton(int kind,int color,String description,Runnable action){
   ImageView v=icon(kind,24,color);v.setContentDescription(description);
-  v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40809fc8),null,shape(WHITE,0,14)));
+  v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x1f1b1d1f),null,shape(WHITE,0,24)));
   tap(v,action);return v;
  }
  ImageView stepButton(int kind,String description,Runnable action){
-  ImageView v=iconButton(kind,BLUE,description,action);v.setBackground(touch(WHITE,LINE,12));
+  ImageView v=iconButton(kind,INK,description,action);v.setBackground(touch(WHITE,LINE,8));
   repeat(v,action);return v;
  }
  void styleValue(EditText field){
   field.setSingleLine();field.setSelectAllOnFocus(true);field.setGravity(Gravity.CENTER);
-  field.setTextColor(NAVY);field.setPadding(dp(2),0,dp(2),0);field.setBackground(shape(WHITE,0xff8fb4ec,12));
+  field.setTextColor(INK);field.setPadding(dp(2),0,dp(2),0);field.setBackground(shape(WHITE,OFF,8));
+ }
+ /** One line of text to type, such as a label name or an address. */
+ void styleField(EditText field){
+  field.setSingleLine();field.setTextSize(17);field.setTextColor(INK);field.setHintTextColor(MUTED);
+  field.setBackground(shape(WHITE,OFF,8));field.setPadding(dp(14),0,dp(14),0);
  }
  /** A named value to type, or change with two buttons. Holding a button repeats it. */
  EditText valueRow(LinearLayout parent,String title,String description,int type,int lessIcon,String less,
    int moreIcon,String more,java.util.function.BiConsumer<EditText,Integer> change){
-  LinearLayout row=box(false);row.setPadding(dp(12),dp(4),dp(4),dp(4));row.setBackground(shape(BACK,LINE,14));
-  put(row,text(title,14,NAVY,true),0,-2,1,0,0,4,0);
+  LinearLayout row=box(false);row.setPadding(dp(12),dp(4),dp(4),dp(4));row.setBackground(shape(BACK,0,10));
+  put(row,text(title,14,INK,true),0,-2,1,0,0,4,0);
   EditText field=new EditText(this);field.setInputType(type);styleValue(field);
   field.setTextSize(16);field.setContentDescription(description);
   put(row,stepButton(lessIcon,less,()->change.accept(field,-1)),48,48,0,0,0,0,0);
@@ -96,50 +112,82 @@ public class Main extends Activity {
   Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(16);b.setStateListAnimator(null);
   b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
   b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(10),dp(6),dp(10),dp(6));
-  b.setTextColor(primary?WHITE:NAVY);
-  b.setBackground(primary?touch(shape(BLUE,0,14),0x40ffffff):touch(WHITE,LINE,14));
+  b.setTextColor(primary?WHITE:INK);
+  b.setBackground(primary?touch(shape(BLUE,0,10),0x40ffffff):touch(WHITE,LINE,10));
   return b;
  }
- /** Icon with a caption, either side by side or stacked. */
- LinearLayout tile(int kind,String s,boolean stacked,Runnable action){
-  LinearLayout l=box(stacked);l.setGravity(Gravity.CENTER);l.setPadding(dp(6),dp(8),dp(6),dp(8));
-  put(l,icon(kind,22,BLUE),-2,-2,0,0,0,0,0);
-  TextView t=text(s,stacked?13:15,NAVY,true);t.setGravity(Gravity.CENTER);
+ /** Flat toolbar button: an icon with its name, either stacked or side by side. */
+ LinearLayout tool(int kind,String s,boolean stacked,Runnable action){
+  LinearLayout l=box(stacked);l.setGravity(Gravity.CENTER);l.setPadding(0,dp(6),0,dp(6));
+  put(l,icon(kind,24,INK),24,24,0,0,0,0,0);
+  TextView t=text(s,stacked?12:14,INK,true);t.setGravity(Gravity.CENTER);t.setSingleLine();
   put(l,t,-2,-2,0,stacked?0:8,stacked?4:0,0,0);
-  l.setBackground(touch(WHITE,LINE,14));l.setContentDescription(s);
+  l.setBackground(touch(WHITE,0,10));l.setContentDescription(s);
+  tap(l,action);controls.add(l);return l;
+ }
+ /** Picture of a roll above its name and sticker size. The picture shows whether it is selected. */
+ LinearLayout roll(RollArt art,TextView name,TextView dimensions,Runnable action){
+  LinearLayout l=box(true);l.setBackground(touch(WHITE,0,8));
+  FrameLayout picture=new FrameLayout(this);picture.addView(art,new FrameLayout.LayoutParams(-1,-1));
+  put(l,picture,-1,68,0,0,0,0,6);
+  put(l,name,-1,-2,0,2,0,0,0);put(l,dimensions,-1,-2,0,2,1,0,4);
   tap(l,action);controls.add(l);return l;
  }
  LinearLayout roll(String name,String dimensions,String hint,boolean marks){
-  LinearLayout l=box(true);l.setPadding(dp(10),dp(10),dp(10),dp(12));
-  put(l,new RollArt(this,marks),-1,96,0,0,0,0,10);
-  TextView t=text(name,15,NAVY,true);t.setGravity(Gravity.CENTER_VERTICAL);t.setCompoundDrawablePadding(dp(6));
-  put(l,t,-1,-2,0,0,0,0,0);
-  put(l,text(dimensions,13,NAVY,false),-1,-2,0,0,4,0,0);
-  put(l,text(hint,13,MUTED,false),-1,-2,0,0,2,0,0);
-  l.setContentDescription(name+", "+dimensions+", "+hint);
-  tap(l,()->select(marks));controls.add(l);return l;
+  LinearLayout l=roll(new RollArt(this,marks),text(name,13,INK,true),text(dimensions,12,MUTED,false),()->select(marks));
+  l.setContentDescription(name+", "+dimensions+", "+hint);return l;
  }
  void mark(View v,boolean selected){
-  v.setSelected(selected);v.setBackground(touch(selected?PALE:WHITE,selected?BLUE:LINE,14));
- }
- void markRoll(LinearLayout v,boolean selected){
-  mark(v,selected);
-  ((TextView)v.getChildAt(1)).setCompoundDrawablesWithIntrinsicBounds(
-   new Icon(selected?Icon.RADIO_ON:Icon.RADIO_OFF,dp(18),selected?BLUE:OFF),null,null,null);
+  v.setSelected(selected);v.setBackground(touch(selected?PALE:WHITE,selected?BLUE:LINE,10));
  }
  void enable(View v,boolean on){v.setEnabled(on);v.setAlpha(on?1f:.45f);}
 
  // ---- Status ----
+ LinearLayout notice;
+ ImageView dismiss;
+ Toast toast;
+ int noticeKind=INFO;
  void message(String s){message(s,INFO);}
  void message(String s,int kind){
   main.post(()->{
-   status.setText(s);spinner.setVisibility(kind==WORKING?View.VISIBLE:View.GONE);
-   statusIcon.setVisibility(kind==WORKING?View.GONE:View.VISIBLE);
-   statusIcon.setImageDrawable(new Icon(kind==OK?Icon.CHECK:kind==PROBLEM?Icon.ALERT:Icon.PRINTER,dp(20),
-    kind==PROBLEM?0xffffc46b:0xff9cc6ff));
+   if(isDestroyed()||isFinishing())return;
+   if(kind==INFO||kind==OK){
+    // A short confirmation ends the progress row, but never hides a problem nobody has dismissed.
+    if(noticeKind==WORKING)hideNotice();
+    if(noticeKind==INFO)status.setText(s);
+    showToast(s);return;
+   }
+   noticeKind=kind;status.setText(s);
+   boolean working=kind==WORKING,problem=kind==PROBLEM;
+   notice.setBackgroundColor(problem?0xfffcebe9:BACK);status.setTextColor(problem?0xff8c1d18:INK);
+   spinner.setVisibility(working?View.VISIBLE:View.GONE);
+   statusIcon.setVisibility(working?View.GONE:View.VISIBLE);
+   statusIcon.setImageDrawable(new Icon(problem?Icon.ALERT:Icon.INFO,dp(20),problem?RED:MUTED));
+   dismiss.setVisibility(working?View.GONE:View.VISIBLE);
+   notice.setVisibility(View.VISIBLE);
   });
  }
- TextView wifiState,btState;
+ /** Ends the progress row without a message, for example when a sheet opens with the result. */
+ void endProgress(){main.post(()->{if(noticeKind==WORKING)hideNotice();});}
+ void hideNotice(){noticeKind=INFO;notice.setVisibility(View.GONE);}
+ void showToast(String s){
+  if(toast!=null)toast.cancel();
+  toast=Toast.makeText(this,s,s.length()>32?Toast.LENGTH_LONG:Toast.LENGTH_SHORT);toast.show();
+ }
+ /** Row above the Print button. Hidden unless there is progress, a problem or an unfinished batch. */
+ View noticeRow(){
+  notice=box(false);notice.setPadding(dp(16),0,dp(4),0);notice.setMinimumHeight(dp(48));notice.setVisibility(View.GONE);
+  spinner=new ProgressBar(this);spinner.setIndeterminateTintList(ColorStateList.valueOf(BLUE));
+  put(notice,spinner,20,20,0,0,0,12,0);
+  statusIcon=icon(Icon.ALERT,20,RED);put(notice,statusIcon,20,20,0,0,0,12,0);
+  status=text("",14,INK,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+  put(notice,status,0,-2,1,0,10,8,10);
+  dismiss=iconButton(Icon.CLOSE,INK,"Dismiss message",this::hideNotice);
+  // Works while busy too, unlike the other controls.
+  dismiss.setOnClickListener(v->hideNotice());put(notice,dismiss,48,48,0,0,0,0,0);
+  return notice;
+ }
+ TextView wifiState,btState,wifiBattery,btBattery;
  int linkState=INFO;
  final Runnable expire=()->{linkState=INFO;refreshLink();};
  void showLink(int state){
@@ -149,15 +197,28 @@ public class Main extends Activity {
  }
  LinearLayout connectionTile(boolean isWifi,Runnable action){
   LinearLayout tile=box(false);
-  tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(8),dp(8),dp(8));
-  put(tile,icon(isWifi?Icon.WIFI:Icon.BLUETOOTH,22,BLUE),24,24,0,0,0,8,0);
-  LinearLayout labels=box(true);
-  put(labels,text(isWifi?"Wi-Fi":"Bluetooth",15,NAVY,true),-2,-2,0,0,0,0,0);
-  TextView detail=text("",12,MUTED,true);
-  if(isWifi)wifiState=detail;else btState=detail;
-  put(labels,detail,-2,-2,0,0,2,0,0);
-  put(tile,labels,-2,-2,0,0,0,0,0);
+  tile.setPadding(dp(16),dp(5),dp(4),dp(7));
+  put(tile,icon(isWifi?Icon.WIFI:Icon.BLUETOOTH,22,INK),22,22,0,0,0,10,0);
+  LinearLayout labels=box(true),line=box(false);
+  put(labels,text(isWifi?"Wi-Fi":"Bluetooth",14,INK,true),-2,-2,0,0,0,0,0);
+  TextView detail=text("",12,MUTED,true),charge=text("",12,INK,false);
+  detail.setSingleLine();charge.setSingleLine();
+  charge.setGravity(Gravity.CENTER_VERTICAL);charge.setCompoundDrawablePadding(dp(3));
+  if(isWifi){wifiState=detail;wifiBattery=charge;}else{btState=detail;btBattery=charge;}
+  put(line,detail,-2,-2,0,0,0,0,0);put(line,charge,-2,-2,0,7,0,0,0);
+  put(labels,line,-2,-2,0,0,1,0,0);
+  put(tile,labels,0,-2,1,0,0,0,0);
   tap(tile,action);controls.add(tile);return tile;
+ }
+ /** Battery icon and percentage from the last printer check. Hidden when the printer did not report it. */
+ void showBattery(TextView view,boolean connected){
+  boolean known=connected&&!battery.isEmpty();
+  view.setVisibility(known?View.VISIBLE:View.GONE);
+  if(!known)return;
+  int charge=Integer.parseInt(battery);boolean low=charge<=15;
+  Icon icon=new Icon(Icon.BATTERY,dp(16),low?RED:INK);icon.charge=charge;
+  view.setText(charge+"%");view.setTextColor(low?RED:INK);
+  view.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
  }
  void refreshLink(){
   for(int i=0;i<2;i++){
@@ -165,84 +226,86 @@ public class Main extends Activity {
    int state=selected?linkState:INFO;
    TextView text=isWifi?wifiState:btState;
    LinearLayout view=isWifi?wifi:bt;
-   String detail=state==OK?"✓ Connected"+battery:state==PROBLEM?"Not connected":state==WORKING?"Checking…":selected?"Tap to check":"Tap to connect";
-   text.setText(detail);text.setTextColor(state==OK?0xff067247:state==PROBLEM?0xffb33120:MUTED);
-   view.setContentDescription((isWifi?"Wi-Fi":"Bluetooth")+", "+detail);
-   mark(view,selected);
-   if(state==OK)view.setBackground(touch(0xffe8f8f0,0xff14815a,14));
+   String detail=state==OK?"Connected":state==PROBLEM?"Not connected":state==WORKING?"Checking…":selected?"Tap to check":"Tap to connect";
+   text.setText(detail);text.setTextColor(state==OK?GREEN:state==PROBLEM?RED:MUTED);
+   showBattery(isWifi?wifiBattery:btBattery,state==OK);
+   view.setContentDescription((isWifi?"Wi-Fi":"Bluetooth")+", "+detail
+    +(state==OK&&!battery.isEmpty()?", battery "+battery+"%":""));
+   view.setSelected(selected);view.setBackground(tab(selected));
   }
  }
  void refresh(){
-  refreshLink();markRoll(wide,!custom&&!small);markRoll(edge,!custom&&small);
+  refreshLink();wide.setSelected(!custom&&!small);edge.setSelected(!custom&&small);customButton.setSelected(custom);
+  // The + makes the one custom roll. After that its picture, with a pencil, takes over.
   boolean defined=prefs.contains("cw");
-  customArt.setVisibility(defined?View.VISIBLE:View.GONE);
-  customArt.inGapMode=prefs.getBoolean("gap",true);
-  customArt.aspect=prefs.getInt("cw",1)/(float)prefs.getInt("ch",1);
-  customArt.invalidate();mark(customButton,custom);
-  customTitle.setText((custom?"✓ ":"")+(defined?"Custom roll":"+ Set up custom roll"));
-  customSize.setText(defined?String.format(Locale.US,"%.1f × %.1f mm · %s",prefs.getInt("cw",0)/8f,prefs.getInt("ch",0)/8f,customArt.inGapMode?"Gaps":"Full stripes"):"Enter your sticker measurements");
+  addRoll.setVisibility(defined?View.GONE:View.VISIBLE);customButton.setVisibility(defined?View.VISIBLE:View.GONE);
+  if(defined){
+   int across=prefs.getInt("cw",1),along=prefs.getInt("ch",1);
+   customArt.inGapMode=prefs.getBoolean("gap",true);customArt.aspect=across/(float)along;customArt.invalidate();
+   customSize.setText(dimensions(across,along));
+   customButton.setContentDescription("Custom roll, "+customSize.getText()+", "+(customArt.inGapMode?"Gaps between stickers":"Full black stripes"));
+  }
   history.setVisibility(label==null?View.GONE:View.VISIBLE);buttons();
   for(View v:controls)enable(v,!busy);
+  // Keep the connection status easy to read while it is checking.
+  wifi.setAlpha(1f);bt.setAlpha(1f);
   enable(minus,!busy&&count>1);enable(plus,!busy&&count<99);
   copies.setText(String.valueOf(count));copies.setContentDescription(count+(count==1?" sticker":" stickers"));
   stepper.setVisibility(batch?View.GONE:View.VISIBLE);halt.setVisibility(batch?View.VISIBLE:View.GONE);
   boolean ready=label!=null&&!busy;
-  print.setEnabled(ready);print.setBackground(touch(shape(ready?BLUE:OFF,0,14),0x40ffffff));
+  print.setEnabled(ready);print.setTextColor(ready?WHITE:MUTED);
+  print.setBackground(touch(shape(ready?BLUE:LINE,0,10),0x40ffffff));
   empty.setVisibility(label==null?View.VISIBLE:View.GONE);
   sizing.setVisibility(label==null?View.GONE:View.VISIBLE);
   tools.setVisibility(label==null?View.GONE:View.VISIBLE);
-  saveButton.setVisibility(label==null?View.GONE:View.VISIBLE);
-  caption.setVisibility(label==null?View.GONE:View.VISIBLE);
   describePosition();
-  GradientDrawable g=shape(label==null?WHITE:PALE,label==null?0:LINE,18);
-  if(label==null)g.setStroke(dp(2),0xff8fb4ec,dp(7),dp(5));
-  stage.setBackground(label==null?touch(g,0x261560d4):g);
+  stage.setBackground(label==null?touch(PALE,0,0):shape(PALE,0,0));
   stage.setContentDescription(label==null?"Add label image":"Drag to position the image on the sticker");
  }
 
  // ---- Screen ----
  @Override protected void onCreate(Bundle state){
   super.onCreate(state);
-  getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(WHITE);
-  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  getWindow().setStatusBarColor(WHITE);getWindow().setNavigationBarColor(WHITE);
+  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   prefs=getSharedPreferences("label",0);host=prefs.getString("ip","");mac=prefs.getString("bt","");
   custom=prefs.getBoolean("custom",false);small=prefs.getBoolean("small",true);wireless=prefs.getBoolean("wifi",true);
 
-  LinearLayout page=box(true);page.setBackgroundColor(BACK);
+  LinearLayout page=box(true);page.setBackgroundColor(WHITE);
   put(page,header(),-1,-2,0,0,0,0,0);
-  ScrollView scroll=new ScrollView(this);scroll.setClipToPadding(false);
-  root=box(true);root.setPadding(dp(16),dp(12),dp(16),dp(20));scroll.addView(root);
+  ScrollView scroll=new ScrollView(this);
+  root=box(true);root.setPadding(0,0,0,dp(16));scroll.addView(root);
   put(page,scroll,-1,0,1,0,0,0,0);
+  put(page,noticeRow(),-1,-2,0,0,0,0,0);
   put(page,footer(),-1,-2,0,0,0,0,0);
 
-  LinearLayout modes=box(false);
-  wifi=put(modes,connectionTile(true,this::find),0,-1,1,0,0,5,0);wifi.setMinimumHeight(dp(50));
-  bt=put(modes,connectionTile(false,this::paired),0,-1,1,5,0,0,0);bt.setMinimumHeight(dp(50));
-  put(root,modes,-1,-2,0,0,0,0,12);
-
+  // The preview sits on an edge-to-edge mat and takes the most room on the screen.
   stage=new FrameLayout(this);preview=new LabelView(this);stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
   LinearLayout prompt=box(true);prompt.setGravity(Gravity.CENTER);prompt.setPadding(dp(16),dp(12),dp(16),dp(12));
-  ImageView up=icon(Icon.UPLOAD,30,BLUE);up.setBackground(shape(PALE,0,32));put(prompt,up,64,64,0,0,0,0,12);
-  TextView add=text("Add label image",19,NAVY,true);add.setGravity(Gravity.CENTER);put(prompt,add,-2,-2,0,0,0,0,0);
-  TextView help=text("Tap to choose a picture",14,MUTED,false);help.setGravity(Gravity.CENTER);
-  put(prompt,help,-2,-2,0,0,4,0,0);
-  empty=prompt;stage.addView(prompt,new FrameLayout.LayoutParams(-1,-1));
+  GradientDrawable blank=shape(WHITE,0,6);blank.setStroke(dp(1.5f),OFF,dp(6),dp(4));prompt.setBackground(blank);
+  put(prompt,icon(Icon.IMAGE,32,BLUE),32,32,0,0,0,0,10);
+  TextView add=text("Add label image",18,INK,true);add.setGravity(Gravity.CENTER);put(prompt,add,-2,-2,0,0,0,0,0);
+  TextView help=text("Tap to choose a picture",13,MUTED,false);help.setGravity(Gravity.CENTER);
+  put(prompt,help,-2,-2,0,0,3,0,0);
+  FrameLayout.LayoutParams middle=new FrameLayout.LayoutParams(dp(256),-1,Gravity.CENTER_HORIZONTAL);
+  middle.topMargin=middle.bottomMargin=dp(24);empty=prompt;stage.addView(prompt,middle);
   tap(stage,()->{if(label==null)choose();});stage.setOnTouchListener(new ImageDrag());controls.add(stage);
-  int tall=Math.max(180,Math.min(270,getResources().getConfiguration().screenHeightDp*29/100));
+  int tall=Math.max(200,Math.min(340,getResources().getConfiguration().screenHeightDp*35/100));
   put(root,stage,-1,tall,0,0,0,0,0);
 
-  // Position details, with undo and redo next to the preview they change.
-  history=box(false);
-  caption=text("",13,MUTED,true);put(history,caption,0,-2,1,0,8,4,0);
-  caption.setBackground(touch(PALE,0,12));caption.setPadding(dp(10),dp(4),dp(8),dp(4));
-  caption.setTextColor(BLUE);caption.setGravity(Gravity.CENTER_VERTICAL);caption.setMinimumHeight(dp(44));
-  caption.setContentDescription("Edit image position");tap(caption,this::editPosition);
-  undo=put(history,iconButton(Icon.UNDO,NAVY,"Undo",()->travel(false)),48,44,0,0,0,0,0);
-  redo=put(history,iconButton(Icon.REDO,NAVY,"Redo",()->travel(true)),48,44,0,0,0,0,0);
+  // Sticker size and position, with undo and redo next to the preview they change.
+  history=box(false);history.setPadding(dp(6),0,dp(4),0);
+  caption=text("",14,INK,true);put(history,caption,0,-2,1,0,0,4,0);
+  caption.setBackground(touch(WHITE,0,8));caption.setPadding(dp(10),dp(4),dp(10),dp(4));
+  caption.setGravity(Gravity.CENTER_VERTICAL);caption.setMinimumHeight(dp(48));caption.setCompoundDrawablePadding(dp(10));
+  caption.setCompoundDrawablesRelativeWithIntrinsicBounds(new Icon(Icon.EDIT,dp(18),BLUE),null,null,null);
+  tap(caption,this::editPosition);
+  undo=put(history,iconButton(Icon.UNDO,INK,"Undo",()->travel(false)),48,48,0,0,0,0,0);
+  redo=put(history,iconButton(Icon.REDO,INK,"Redo",()->travel(true)),48,48,0,0,0,0,0);
   put(root,history,-1,-2,0,0,0,0,0);
 
-  sizing=box(false);sizing.setGravity(Gravity.CENTER_VERTICAL);
-  put(sizing,text("Size",14,NAVY,true),-2,-2,0,4,0,0,0);
+  sizing=box(false);sizing.setPadding(dp(16),0,dp(16),0);
+  put(sizing,text("Size",14,INK,true),-2,-2,0,0,0,0,0);
   sizeBar=new SeekBar(this);sizeBar.setContentDescription("Image size");
   sizeBar.setProgressTintList(ColorStateList.valueOf(BLUE));sizeBar.setThumbTintList(ColorStateList.valueOf(BLUE));
   sizeBar.setMin(20);controls.add(sizeBar);
@@ -252,82 +315,83 @@ public class Main extends Activity {
    public void onStopTrackingTouch(SeekBar bar){record();}
   });
   put(sizing,sizeBar,0,48,1,0,0,0,0);
-  percentage=text("",14,BLUE,true);percentage.setGravity(Gravity.CENTER);
-  percentage.setContentDescription("Enter image size percentage");percentage.setBackground(touch(PALE,0,12));
+  percentage=text("",14,INK,true);percentage.setGravity(Gravity.CENTER);percentage.setSingleLine();
+  percentage.setContentDescription("Enter image size percentage");
+  // Looks 34 high but can be tapped anywhere in its 48.
+  percentage.setBackground(touch(new InsetDrawable(shape(BACK,LINE,8),0,dp(7),0,dp(7)),0x1f1b1d1f));percentage.setPadding(0,0,0,0);
   tap(percentage,()->exact("Image size (%)",zoom,20,maxZoom,100,value->{resize(value);record();},value->picture(threshold,value)));controls.add(percentage);
   put(sizing,percentage,60,48,0,0,0,0,0);
   put(root,sizing,-1,-2,0,0,0,0,0);
-  tools=box(true);
+  // Five edits in one row, then the two actions for a finished design.
+  tools=box(true);tools.setPadding(dp(12),0,dp(12),0);
   LinearLayout edits=box(false);
-  put(edits,tile(Icon.IMAGE,"Replace",true,this::choose),0,-1,1,0,0,8,0);
-  put(edits,tile(Icon.ROTATE,"Rotate",true,this::rotate),0,-1,1,0,0,8,0);
-  put(edits,tile(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,0,0,8,0);
-  invert=put(edits,tile(Icon.INVERT,"Invert",true,this::flip),0,-1,1,0,0,0,0);
+  put(edits,tool(Icon.IMAGE,"Replace",true,this::choose),0,-1,1,0,0,0,0);
+  put(edits,tool(Icon.ROTATE,"Rotate",true,this::rotate),0,-1,1,0,0,0,0);
+  put(edits,tool(Icon.CENTER,"Center",true,()->{position(shift("x"),shift("y"));record();}),0,-1,1,0,0,0,0);
+  put(edits,tool(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,0,0,0,0);
+  invert=put(edits,tool(Icon.INVERT,"Invert",true,this::flip),0,-1,1,0,0,0,0);
   put(tools,edits,-1,-2,0,0,0,0,0);
-  LinearLayout checks=box(false);
-  put(checks,tile(Icon.CENTER,"Center",false,()->{position(shift("x"),shift("y"));record();}),0,-1,2,0,0,8,0);
-  put(checks,tile(Icon.BARCODE,"Check barcode",false,()->barcode()),0,-1,3,0,0,0,0);
-  checks.setMinimumHeight(dp(48));put(tools,checks,-1,-2,0,0,8,0,0);
+  LinearLayout finish=box(false);
+  saveButton=put(finish,tool(Icon.SAVE,"Save label",false,this::saveLabel),0,48,1,0,0,0,0);
+  put(finish,rule(),1,20,0,0,0,0,0);
+  put(finish,tool(Icon.BARCODE,"Check barcode",false,()->barcode()),0,48,1,0,0,0,0);
+  put(tools,finish,-1,-2,0,0,2,0,0);put(tools,rule(),-1,1,0,4,4,4,0);
   put(root,tools,-1,-2,0,0,0,0,0);
 
-  // "Saved labels" stays available before an image is added.
-  LinearLayout storage=box(false);
-  saveButton=put(storage,tile(Icon.SAVE,"Save label",false,this::saveLabel),0,-1,1,0,0,8,0);
-  put(storage,tile(Icon.FOLDER,"Saved labels",false,this::library),0,-1,1,0,0,0,0);
-  storage.setMinimumHeight(dp(48));put(root,storage,-1,-2,0,0,16,0,0);
-  put(root,text("Which roll is loaded?",17,NAVY,true),-1,-2,0,0,22,0,0);
-  put(root,text("Match the black marks on the back of the paper.",14,MUTED,false),-1,-2,0,0,3,0,10);
-  LinearLayout rolls=box(false);
-  wide=put(rolls,roll("Full stripe","48 × 25.4 mm","Line goes right across",false),0,-1,1,0,0,5,0);
-  edge=put(rolls,roll("Edge marks","30 × 22.5 mm","Short marks on one side",true),0,-1,1,5,0,0,0);
-  put(root,rolls,-1,-2,0,0,0,0,0);
-
-  customButton=box(false);customButton.setGravity(Gravity.CENTER_VERTICAL);customButton.setPadding(dp(10),dp(8),dp(10),dp(8));
-  customArt=put(customButton,new RollArt(this,false),72,62,0,0,0,12,0);
+  LinearLayout heading=box(false);heading.setPadding(dp(16),0,dp(4),0);heading.setMinimumHeight(dp(48));
   LinearLayout words=box(true);
-  customTitle=put(words,text("",15,NAVY,true),-1,-2,0,0,0,0,0);
-  customSize=put(words,text("",13,MUTED,false),-1,-2,0,0,3,0,0);
-  put(customButton,words,0,-2,1,0,0,0,0);put(customButton,icon(Icon.CHEVRON,20,BLUE),20,20,0,0,0,0,0);
-  tap(customButton,()->{if(custom||!prefs.contains("cw"))customRoll();else{setRoll(2);promptCalibration();}});
-  controls.add(customButton);put(root,customButton,-1,-2,0,0,10,0,0);
+  put(words,text("Loaded roll",15,INK,true),-1,-2,0,0,0,0,0);
+  put(words,text("Match the back of your paper",12,MUTED,false),-1,-2,0,0,1,0,0);
+  put(heading,words,0,-2,1,0,0,0,0);
+  addRoll=iconButton(Icon.PLUS,BLUE,"Add custom roll",this::customRoll);controls.add(addRoll);
+  put(heading,addRoll,48,48,0,0,0,0,0);put(root,heading,-1,-2,0,0,6,0,4);
+
+  LinearLayout rolls=box(false);rolls.setPadding(dp(12),0,dp(12),0);
+  wide=put(rolls,roll("Full stripe","48 × 25.4 mm","Line goes right across",false),0,-2,1,4,0,4,0);
+  edge=put(rolls,roll("Edge marks","30 × 22.5 mm","Short marks on one side",true),0,-2,1,4,0,4,0);
+  customArt=new RollArt(this,false);customTitle=text("Custom roll",13,INK,true);customSize=text("",12,MUTED,false);
+  customButton=put(rolls,roll(customArt,customTitle,customSize,()->{
+   if(custom)return;
+   setRoll(2);promptCalibration();
+  }),0,-2,1,4,0,4,0);
+  // The pencil sits on the picture of the roll it changes.
+  ImageView editRoll=iconButton(Icon.EDIT,BLUE,"Edit custom roll",this::customRoll);controls.add(editRoll);
+  editRoll.setImageDrawable(new Icon(Icon.EDIT,dp(18),BLUE));
+  editRoll.setBackground(touch(new InsetDrawable(shape(WHITE,LINE,16),dp(8)),0x1f1b1d1f));
+  ((FrameLayout)customButton.getChildAt(0)).addView(editRoll,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.BOTTOM|Gravity.END));
+  put(root,rolls,-1,-2,0,0,0,0,0);
   setContentView(page);refresh();
-  boolean saved=!(wireless?host:mac).isEmpty();
-  message(wireless?(saved?"Tap Wi-Fi to connect to your printer":"Tap Wi-Fi to find your printer")
-   :"Tap Bluetooth to connect to your printer");
  }
+ /** App name with saved labels and settings, above the two ways to connect. */
  View header(){
-  LinearLayout h=box(true);h.setBackgroundColor(NAVY);h.setPadding(dp(16),dp(6),dp(8),dp(10));
-  LinearLayout top=box(false);
-  ImageView logo=icon(Icon.PRINTER,22,WHITE);logo.setBackground(shape(BLUE,0,11));
-  logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);put(top,logo,38,38,0,0,0,12,0);
-  put(top,text("Zebra Label Print",20,WHITE,true),0,-2,1,0,0,8,0);
-  ImageView gear=iconButton(Icon.GEAR,WHITE,"Printer settings",this::settings);controls.add(gear);
-  put(top,gear,48,48,0,0,0,0,0);put(h,top,-1,-2,0,0,0,0,0);
-  LinearLayout line=box(false);line.setMinimumHeight(dp(36));line.setPadding(dp(12),dp(7),dp(12),dp(7));
-  line.setBackground(shape(0xff1d3a61,0,11));
-  spinner=new ProgressBar(this);spinner.setIndeterminateTintList(ColorStateList.valueOf(0xff9cc6ff));
-  put(line,spinner,20,20,0,0,0,10,0);
-  statusIcon=icon(Icon.PRINTER,20,0xff9cc6ff);put(line,statusIcon,20,20,0,0,0,10,0);
-  status=text("",14,WHITE,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-  put(line,status,0,-2,1,0,0,0,0);put(h,line,-1,-2,0,0,4,8,0);
+  LinearLayout h=box(true);h.setBackgroundColor(WHITE);
+  LinearLayout top=box(false);top.setPadding(dp(16),dp(2),dp(4),0);
+  TextView name=text("Zebra Label Print",19,INK,true);name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  put(top,name,0,-2,1,0,0,8,0);
+  ImageView folder=iconButton(Icon.FOLDER,INK,"Saved labels",this::library);controls.add(folder);put(top,folder,48,48,0,0,0,0,0);
+  ImageView gear=iconButton(Icon.GEAR,INK,"Printer settings",this::settings);controls.add(gear);put(top,gear,48,48,0,0,0,0,0);
+  put(h,top,-1,-2,0,0,0,0,0);
+  LinearLayout modes=box(false);
+  wifi=put(modes,connectionTile(true,this::find),0,-1,1,0,0,0,0);wifi.setMinimumHeight(dp(50));
+  bt=put(modes,connectionTile(false,this::paired),0,-1,1,0,0,0,0);bt.setMinimumHeight(dp(50));
+  put(h,modes,-1,-2,0,0,0,0,0);
   return h;
  }
  View footer(){
-  LinearLayout all=box(true);all.setBackgroundColor(WHITE);all.setElevation(dp(12));
-  View rule=new View(this);rule.setBackgroundColor(LINE);put(all,rule,-1,1,0,0,0,0,0);
-  LinearLayout bar=box(false);bar.setPadding(dp(16),dp(10),dp(16),dp(10));
-  stepper=box(false);stepper.setBackground(shape(WHITE,LINE,14));
-  minus=put(stepper,iconButton(Icon.MINUS,BLUE,"Fewer stickers",()->step(-1)),48,56,0,0,0,0,0);
-  copies=text("1",20,NAVY,true);copies.setGravity(Gravity.CENTER);
-  copies.setTextColor(BLUE);copies.setBackground(touch(PALE,0,10));tap(copies,()->exact("Copies",count,1,99,1,value->{count=value;refresh();}));
-  copies.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);put(stepper,copies,44,56,0,0,0,0,0);
-  plus=put(stepper,iconButton(Icon.PLUS,BLUE,"More stickers",()->step(1)),48,56,0,0,0,0,0);
+  LinearLayout all=box(true);all.setBackgroundColor(WHITE);put(all,rule(),-1,1,0,0,0,0,0);
+  LinearLayout bar=box(false);bar.setPadding(dp(16),dp(8),dp(16),dp(8));
+  stepper=box(false);stepper.setBackground(shape(BACK,0,10));
+  minus=put(stepper,iconButton(Icon.MINUS,INK,"Fewer stickers",()->step(-1)),48,52,0,0,0,0,0);
+  copies=text("1",19,INK,true);copies.setGravity(Gravity.CENTER);
+  copies.setBackground(touch(BACK,0,8));tap(copies,()->exact("Copies",count,1,99,1,value->{count=value;refresh();}));
+  copies.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);put(stepper,copies,44,52,0,0,0,0,0);
+  plus=put(stepper,iconButton(Icon.PLUS,INK,"More stickers",()->step(1)),48,52,0,0,0,0,0);
   repeat(minus,-1);repeat(plus,1);put(bar,stepper,-2,-2,0,0,0,12,0);
-  halt=put(bar,button("Stop",false),140,56,0,0,0,12,0);
+  halt=put(bar,button("Stop",false),140,52,0,0,0,12,0);halt.setTextColor(RED);
   halt.setOnClickListener(v->{
    stop=true;enable(halt,false);halt.setText("Stopping…");message("Stopping after this sticker…",WORKING);
   });
-  print=put(bar,button("Print",true),0,56,1,0,0,0,0);print.setTextSize(19);
+  print=put(bar,button("Print",true),0,52,1,0,0,0,0);print.setTextSize(18);
   tap(print,()->{
    if(label==null)return;
    printOptions();
@@ -350,7 +414,6 @@ public class Main extends Activity {
  void select(boolean value){
   if(!custom&&value==small)return;
   setRoll(value?1:0);
-  message("Selected "+(small?"Edge marks":"Full stripe")+".");
   promptCalibration();
  }
  void promptCalibration(){
@@ -427,13 +490,18 @@ public class Main extends Activity {
  void describePosition(){
   if(placement==null)return;
   String size=dimensions();
-  String hint="Drag or pinch";
+  String hint="Drag or pinch image";
   int x=placement.x-shift("x"),y=placement.y-shift("y");
   if(x!=0||y!=0){
    hint=String.format(Locale.getDefault(),"%s %s mm   %s %s mm",
      x<0?"←":"→",Alignment.mm(Math.abs(x)),y<0?"↑":"↓",Alignment.mm(Math.abs(y)));
   }
-  caption.setText(size+"  ·  "+hint+"  ✎");
+  // Sticker size on the first line. Below it, how far the image has moved from the center.
+  android.text.SpannableString lines=new android.text.SpannableString(size+"\n"+hint);
+  int second=size.length()+1,plain=android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+  lines.setSpan(new android.text.style.ForegroundColorSpan(MUTED),second,lines.length(),plain);
+  lines.setSpan(new android.text.style.RelativeSizeSpan(12/14f),second,lines.length(),plain);
+  caption.setText(lines);caption.setContentDescription("Edit image position, "+size+", "+hint);
  }
  final class ImageDrag implements View.OnTouchListener {
   float downX,downY,scale;
@@ -575,13 +643,10 @@ public class Main extends Activity {
   close();
   Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
   ScrollView scroll=new ScrollView(this);GradientDrawable g=new GradientDrawable();g.setColor(WHITE);
-  float r=dp(24);g.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});scroll.setBackground(g);
-  LinearLayout body=box(true);body.setPadding(dp(20),dp(10),dp(20),dp(20));scroll.addView(body);
-  View grip=new View(this);grip.setBackground(shape(LINE,0,2));
-  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(36),dp(4));p.gravity=Gravity.CENTER_HORIZONTAL;
-  p.bottomMargin=dp(16);body.addView(grip,p);
-  put(body,text(title,21,NAVY,true),-1,-2,0,0,0,0,detail.isEmpty()?12:4);
-  if(!detail.isEmpty())put(body,text(detail,15,MUTED,false),-1,-2,0,0,0,0,14);
+  float r=dp(16);g.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});scroll.setBackground(g);
+  LinearLayout body=box(true);body.setPadding(dp(20),dp(20),dp(20),dp(20));scroll.addView(body);
+  put(body,text(title,19,INK,true),-1,-2,0,0,0,0,detail.isEmpty()?8:3);
+  if(!detail.isEmpty())put(body,text(detail,14,MUTED,false),-1,-2,0,0,0,0,14);
   d.setContentView(scroll);Window w=d.getWindow();
   w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setGravity(Gravity.BOTTOM);w.setLayout(-1,-2);
   w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -589,14 +654,25 @@ public class Main extends Activity {
   sheet=d;d.show();return body;
  }
  void option(LinearLayout body,int kind,String title,String detail,Runnable action){
-  LinearLayout l=box(false);l.setMinimumHeight(dp(62));l.setPadding(0,dp(8),0,dp(8));
-  l.setBackground(touch(WHITE,0,12));
-  ImageView i=icon(kind,22,BLUE);i.setBackground(shape(PALE,0,12));put(l,i,42,42,0,0,0,14,0);
-  LinearLayout words=box(true);put(words,text(title,16,NAVY,true),-1,-2,0,0,0,0,0);
+  LinearLayout l=box(false);l.setMinimumHeight(dp(60));l.setPadding(0,dp(8),0,dp(8));
+  l.setBackground(touch(WHITE,0,8));put(l,icon(kind,24,INK),24,24,0,0,0,16,0);
+  LinearLayout words=box(true);put(words,text(title,16,INK,true),-1,-2,0,0,0,0,0);
   if(!detail.isEmpty())put(words,text(detail,13,MUTED,false),-1,-2,0,0,2,0,0);
   put(l,words,0,-2,1,0,0,8,0);put(l,icon(Icon.CHEVRON,18,OFF),20,20,0,0,0,0,0);
   l.setContentDescription(detail.isEmpty()?title:title+", "+detail);
   l.setOnClickListener(v->{close();if(!busy)action.run();});put(body,l,-1,-2,0,0,0,0,0);
+ }
+ /** One-line settings row, with its current value on the right when it has one. */
+ TextView setting(LinearLayout body,int kind,String title,String value,Runnable action){
+  LinearLayout l=box(false);l.setMinimumHeight(dp(48));l.setBackground(touch(WHITE,0,8));
+  put(l,icon(kind,22,INK),24,24,0,0,0,16,0);
+  put(l,text(title,16,INK,false),0,-2,1,0,6,8,6);
+  TextView current=text(value,14,MUTED,false);current.setSingleLine();put(l,current,-2,-2,0,0,0,0,0);
+  l.setContentDescription(value.isEmpty()?title:title+", "+value);
+  l.setOnClickListener(v->{close();if(!busy)action.run();});put(body,l,-1,-2,0,0,0,0,0);return current;
+ }
+ void settingGroup(LinearLayout body,String title){
+  put(body,rule(),-1,1,0,0,8,0,12);put(body,text(title,13,MUTED,true),-1,-2,0,0,0,0,2);
  }
  /** Cancel plus one clear action. The caller decides when the sheet closes. */
  void actions(LinearLayout body,String yes,Runnable action){
@@ -643,7 +719,7 @@ public class Main extends Activity {
    if(requested)message("Update available in Settings.");
    return;
   }
-  message("Update available  ·  v"+next);
+  if(requested)endProgress();
   confirm("Update to version "+next+"?","Download the signed Android app from GitHub. Open the download and choose Update to keep your settings.","Download",()->{
    try{
     android.net.Uri url=android.net.Uri.parse(Updates.RELEASES+"download/v"+next+"/ZebraLabelPrint.apk");
@@ -654,26 +730,26 @@ public class Main extends Activity {
  void settings(){
   String name=rollName();
   LinearLayout b=sheet("Printer settings","");
-  option(b,Icon.CHECK,"Check printer","See if it is ready to print",()->job("Check"));
-  option(b,Icon.EDIT,"Wi-Fi address",host.isEmpty()?"Not set":host,this::manual);
-  option(b,Icon.CENTER,"Align this roll",name,this::align);
-  option(b,Icon.EDIT,"Custom roll","Set sticker size and sensor",this::customRoll);
-  option(b,Icon.CALIBRATE,"Calibrate selected roll",name+" · after changing rolls",
-   this::promptCalibration);
-  option(b,Icon.FEED,"Feed one sticker","Move the paper forward",
+  setting(b,Icon.PRINTER,"Check printer","",()->job("Check"));
+  setting(b,Icon.WIFI,"Wi-Fi address",host.isEmpty()?"Not set":host,this::manual);
+  settingGroup(b,"Loaded roll  ·  "+name);
+  setting(b,Icon.CENTER,"Align this roll","",this::align);
+  setting(b,Icon.CALIBRATE,"Calibrate selected roll","",this::promptCalibration);
+  setting(b,Icon.FEED,"Feed one sticker","",
    ()->confirm("Feed one sticker?","One blank sticker will come out.","Feed",()->job("Feed")));
-  option(b,Icon.RETRACT,"Retract 3 mm","Pull the paper back slightly",
+  setting(b,Icon.RETRACT,"Retract 3 mm","",
    ()->confirm("Pull paper back 3 mm?","Make sure nothing is holding the paper.","Retract",()->job("Retract")));
+  settingGroup(b,"App");
   String latest=prefs.getString("availableUpdate",null);
-  option(b,Icon.ROTATE,"Check for updates",latest==null?"Version "+updates.installed:"Version "+latest+" available",()->checkUpdates(true));
+  TextView version=setting(b,Icon.DOWNLOAD,"Check for updates",latest==null?"v"+updates.installed:"v"+latest+" ready",()->checkUpdates(true));
+  if(latest!=null)version.setTextColor(BLUE);
  }
 
  // ---- Connection ----
  void manual(){
   LinearLayout body=sheet("Wi-Fi address","Enter the IP address shown on the printer.");
   EditText e=new EditText(this);e.setSingleLine();e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-  e.setText(host);e.setSelection(e.length());e.setHint("192.168.1.50");e.setTextSize(18);e.setTextColor(NAVY);e.setHintTextColor(OFF);
-  e.setBackground(shape(BACK,LINE,14));e.setPadding(dp(16),0,dp(16),0);put(body,e,-1,56,0,0,0,0,14);
+  e.setText(host);e.setSelection(e.length());e.setHint("192.168.1.50");styleField(e);put(body,e,-1,56,0,0,0,0,14);
   actions(body,"Connect",()->{
    String ip=e.getText().toString().trim();
    if(!ip.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")){e.setError("Use four numbers, like 192.168.1.50");return;}
@@ -697,7 +773,7 @@ public class Main extends Activity {
      showLink(PROBLEM);message("No Wi-Fi printer found. Enter its address.",PROBLEM);manual();return;
     }
     if(found.size()==1){connect(found.iterator().next());return;}
-    showLink(INFO);message("Choose your printer");
+    showLink(INFO);endProgress();
     LinearLayout body=sheet("Choose your printer",found.size()+" printers found on Wi-Fi.");
     for(String ip:found)option(body,Icon.PRINTER,"Zebra ZQ610",ip.equals(host)?ip+" · last used":ip,()->connect(ip));
    });
@@ -724,7 +800,6 @@ public class Main extends Activity {
   }
  }
  void bluetoothHelp(String title,String detail){
-  message(title,PROBLEM);
   confirm(title,detail,"Open settings",()->{
    try{startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));}
    catch(ActivityNotFoundException e){message("Open Bluetooth in your phone settings.",PROBLEM);}
@@ -743,6 +818,7 @@ public class Main extends Activity {
  int turns;
  String battery="";
  LinearLayout customButton;
+ ImageView addRoll;
  RollArt customArt;
  TextView customTitle,customSize;
  ImageView undo,redo;
@@ -753,7 +829,10 @@ public class Main extends Activity {
  String rollName(){return custom?"Custom roll":small?"Edge marks":"Full stripe";}
  int widthDots(){return custom?prefs.getInt("cw",0):small?240:384;}
  int heightDots(){return custom?prefs.getInt("ch",0):small?180:203;}
- String dimensions(){return String.format(Locale.US,"%.1f × %.1f mm",widthDots()/8f,heightDots()/8f).replace(".0 "," ");}
+ String dimensions(){return dimensions(widthDots(),heightDots());}
+ static String dimensions(int across,int along){
+  return String.format(Locale.US,"%.1f × %.1f mm",across/8f,along/8f).replace(".0 "," ");
+ }
  String rollKey(){return "roll"+rollIndex()+"."+widthDots()+"."+heightDots()+"."+small;}
  int shift(String axis){return prefs.getInt(rollKey()+axis,0);}
  void setRoll(int index){
@@ -779,11 +858,11 @@ public class Main extends Activity {
   EditText height=valueRow(b,"Height (mm)","Height along the feed (10–100 mm)",decimal,Icon.MINUS,"Shorter",Icon.PLUS,"Taller",
    (field,sign)->field.setText(Alignment.mm(StickerSizer.clamp(drawing.h+sign*4,StickerSizer.MIN_H,StickerSizer.MAX_H))));
   if(prefs.contains("cw")){width.setText(Alignment.mm(prefs.getInt("cw",0)));height.setText(Alignment.mm(prefs.getInt("ch",0)));}
-  put(b,text("Between stickers, on the back",14,NAVY,true),-1,-2,0,0,4,0,0);
+  put(b,text("Between stickers, on the back",14,INK,true),-1,-2,0,0,4,0,0);
   RadioGroup type=new RadioGroup(this);
   for(String name:new String[]{"Gaps between stickers","Full black stripes"}){
    RadioButton button=new RadioButton(this);button.setText(name);button.setId(View.generateViewId());
-   button.setTextSize(15);button.setTextColor(NAVY);button.setMinHeight(dp(48));button.setButtonTintList(ColorStateList.valueOf(BLUE));
+   button.setTextSize(15);button.setTextColor(INK);button.setMinHeight(dp(48));button.setButtonTintList(ColorStateList.valueOf(BLUE));
    type.addView(button,new RadioGroup.LayoutParams(-1,-2));
   }
   type.check(type.getChildAt(prefs.getBoolean("gap",true)?0:1).getId());put(b,type,-1,-2,0,0,0,0,compact?2:10);
@@ -795,7 +874,7 @@ public class Main extends Activity {
    drawing.known=goodWidth&&goodHeight;
    drawing.gaps=type.getCheckedRadioButtonId()==type.getChildAt(0).getId();drawing.invalidate();
    boolean wrong=(!goodWidth&&width.length()>0)||(!goodHeight&&height.length()>0);
-   spec.setTextColor(wrong?0xffb33120:MUTED);
+   spec.setTextColor(wrong?RED:MUTED);
    spec.setText(wrong?"Width 12 to 48 mm, height 10 to 100 mm":"Drag the blue corner or type exact sizes");
   };
   drawing.changed=()->{
@@ -880,7 +959,7 @@ public class Main extends Activity {
  void buttons(){
   if(undo==null)return;
   enable(undo,!busy&&!past.isEmpty());enable(redo,!busy&&!future.isEmpty());
-  mark(invert,inverted);
+  invert.setSelected(inverted);invert.setBackground(touch(inverted?PALE:WHITE,0,10));
  }
  void resetHistory(){past.clear();future.clear();last=placement==null?null:snapshot();buttons();}
  void record(){
@@ -930,30 +1009,78 @@ public class Main extends Activity {
   LinearLayout b=sheet("Saved labels","Tap a label to open it. Labels are stored on this phone.");
   File[] files=getFilesDir().listFiles((dir,name)->name.matches("label[0-9]+[.]preview"));
   if(files==null||files.length==0){
-   put(b,text("No saved labels yet.",16,NAVY,true),-1,-2,0,0,8,0,0);
+   put(b,text("No saved labels yet.",16,INK,true),-1,-2,0,0,8,0,0);
    put(b,text("Add an image, then tap Save label to keep it here.",14,MUTED,false),-1,-2,0,0,4,0,12);return;
   }
   Arrays.sort(files,Collections.reverseOrder());
+  EditText search=new EditText(this);
+  ImageView clear=iconButton(Icon.PLUS,MUTED,"Clear search",()->{search.setText("");search.requestFocus();});
+  addSearch(b,search,clear);
+  ScrollView results=pinHeader(b);
+  LinearLayout list=box(true);results.addView(list);
+  TextView noMatch=put(list,text("",16,INK,true),-1,-2,0,0,8,0,0);
+  noMatch.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);noMatch.setVisibility(View.GONE);
+  TextView noMatchHelp=put(list,text("Try another name or clear the search.",14,MUTED,false),-1,-2,0,0,4,0,12);
+  noMatchHelp.setVisibility(View.GONE);
+  List<View> rows=new ArrayList<>();List<String> names=new ArrayList<>();
   for(File file:files){
    String id=file.getName().split("[.]")[0];
-   LinearLayout row=box(false);row.setPadding(dp(10),dp(8),dp(4),dp(8));row.setBackground(touch(WHITE,LINE,14));
+   LinearLayout row=box(false);row.setPadding(0,dp(6),0,dp(6));row.setBackground(touch(WHITE,0,8));
    ImageView img=new ImageView(this);img.setImageBitmap(BitmapFactory.decodeFile(file.getPath()));
-   put(row,img,74,56,0,0,0,10,0);
-   TextView title=text(prefs.getString(id,"Label"),15,NAVY,true);
+   img.setBackground(shape(WHITE,LINE,4));img.setPadding(dp(3),dp(3),dp(3),dp(3));
+   put(row,img,76,52,0,0,0,14,0);
+   TextView title=text(prefs.getString(id,"Label"),15,INK,true);
    title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
    put(row,title,0,-2,1,0,0,4,0);
-   Button remove=button("Delete",false);remove.setTextSize(14);remove.setTextColor(0xffb33120);
-   remove.setBackground(touch(WHITE,0,12));remove.setContentDescription("Delete "+title.getText());
+   Button remove=button("Delete",false);remove.setTextSize(14);remove.setTextColor(RED);
+   remove.setBackground(touch(WHITE,0,8));remove.setContentDescription("Delete "+title.getText());
    row.setContentDescription("Open "+title.getText());
    tap(remove,()->confirm("Delete saved label?","The original image stays on your phone.","Delete",()->{
     file.delete();deleteFile(id+".png");prefs.edit().remove(id).remove(id+".state").apply();library();
    }));
-   put(row,remove,-2,48,0,0,0,0,0);tap(row,()->loadLabel(id));put(b,row,-1,-2,0,0,0,0,8);
+   put(row,remove,-2,48,0,0,0,0,0);tap(row,()->loadLabel(id));put(list,row,-1,-2,0,0,0,0,0);
+   rows.add(row);names.add(title.getText().toString().toLowerCase(Locale.ROOT));
   }
+  // Rows keep their decoded thumbnails. Searching only shows or hides them.
+  watch(search,()->{
+   String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+   boolean found=false;
+   for(int i=0;i<rows.size();i++){
+    boolean match=names.get(i).contains(query);found|=match;
+    rows.get(i).setVisibility(match?View.VISIBLE:View.GONE);
+   }
+   clear.setVisibility(search.length()==0?View.INVISIBLE:View.VISIBLE);
+   noMatch.setVisibility(found?View.GONE:View.VISIBLE);noMatchHelp.setVisibility(found?View.GONE:View.VISIBLE);
+   if(!found)noMatch.setText("No matching labels");
+   results.scrollTo(0,0);
+  });
+  // Keep the opening height so the search field does not move as results change.
+  results.post(()->results.setMinimumHeight(results.getHeight()));
+  // Open the keyboard only when the search field is tapped.
+  sheet.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+  b.setFocusableInTouchMode(true);b.requestFocus();
+ }
+ void addSearch(LinearLayout body,EditText search,ImageView clear){
+  LinearLayout field=box(false);field.setBackground(shape(BACK,LINE,14));
+  search.setSingleLine();search.setInputType(InputType.TYPE_CLASS_TEXT);
+  search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+  search.setHint("Search labels");search.setContentDescription("Search labels");
+  search.setTextSize(16);search.setTextColor(INK);search.setHintTextColor(MUTED);
+  search.setBackground(null);search.setPadding(dp(16),0,dp(4),0);
+  clear.setRotation(45);clear.setVisibility(View.INVISIBLE); // A plus turned 45 degrees is a cross.
+  put(field,search,0,48,1,0,0,0,0);put(field,clear,48,48,0,0,0,0,0);
+  put(body,field,-1,-2,0,0,0,0,12);
+ }
+ /** Keeps the current sheet content fixed at the top and returns a scrolling area below it. */
+ ScrollView pinHeader(LinearLayout body){
+  ScrollView outer=(ScrollView)body.getParent();Drawable background=outer.getBackground();
+  outer.setBackground(null);outer.removeView(body);
+  body.setBackground(background);sheet.setContentView(body);
+  return put(body,new ScrollView(this),-1,0,1,0,0,0,0);
  }
  void saveLabel(){
   LinearLayout b=sheet("Save label","Give this design a name.");
-  EditText name=new EditText(this);name.setHint("Label name");name.setSingleLine(true);
+  EditText name=new EditText(this);name.setHint("Label name");styleField(name);
   put(b,name,-1,52,0,0,0,0,12);
   actions(b,"Save",()->{
    String title=name.getText().toString().trim();
@@ -1007,7 +1134,7 @@ public class Main extends Activity {
      p.identify();
      if(custom){p.customHeight=heightDots();p.customPitch=prefs.getInt("pitch",0);}
      String power=p.get("power.relative_state_of_charge");
-     main.post(()->{battery=power.matches("[0-9]{1,2}|100")?"  ▰ "+power+"%":"";showLink(OK);});
+     main.post(()->{battery=power.matches("[0-9]{1,2}|100")?power:"";showLink(OK);});
      prefs.edit().putBoolean("wifi",wireless).putString(wireless?"ip":"bt",wireless?host:mac).apply();
      if(task.equals("Calibrate")){message("Calibrating…",WORKING);p.calibrate(marks);if(custom)prefs.edit().putInt("pitch",p.customPitch).apply();message("Roll calibrated",OK);}
      else if(task.equals("Retract")){p.ready(marks,true);p.send("! U1 REVERSE 24");message("Check the paper edge.");}
@@ -1019,13 +1146,14 @@ public class Main extends Activity {
        main.removeCallbacks(timeout);main.postDelayed(timeout,20000);
        message(total==1?"Printing…":"Printing "+(done+1)+" of "+total+"…",WORKING);p.print(zpl,marks);done++;
       }
-      message(done<total?"Stopped. Printed "+done+" of "+total+".":total==1?"Sticker printed.":"Printed "+done+" stickers.",done<total?INFO:OK);
+      message(done<total?"Stopped. Printed "+done+" of "+total+".":total==1?"Sticker printed.":"Printed "+done+" stickers.",done<total?NOTICE:OK);
      }else{p.ready(marks,false);message("Printer ready",OK);}
     }finally{main.removeCallbacks(timeout);}
    }catch(Exception e){
     if(!(e instanceof Printer.PaperIssue))main.post(()->showLink(PROBLEM));
     String reason=e instanceof Printer.PaperIssue||e.getClass()==IOException.class?e.getMessage():"Check the printer connection.";
-    message(printing?Printer.printError(e,done,total):reason,PROBLEM);
+    // If the link drops after the last sticker, the text says it printed, so do not show it as a problem.
+    message(printing?Printer.printError(e,done,total):reason,printing&&done==total?OK:PROBLEM);
    }finally{
     int printed=done;
     main.post(()->{

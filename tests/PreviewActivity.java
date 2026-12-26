@@ -31,7 +31,11 @@ final class PreviewActivity {
   app.travel(true);if(!app.inverted)throw new AssertionError("Redo");
   app.resize(70);app.position(3,4);app.writeLabel(new android.widget.EditText(app),"Test");
   String[] saved=app.getFilesDir().list((dir,name)->name.endsWith(".preview"));
-  app.flip();app.loadLabel(saved[0].split("[.]")[0]);
+  app.flip();
+  for(String file:saved){
+   String id=file.split("[.]")[0];
+   if("Test".equals(app.prefs.getString(id,null))){app.loadLabel(id);break;}
+  }
   if(!app.inverted||app.count!=1||app.zoom!=70||app.placement.x!=3)throw new AssertionError("Saved label");
   app.flip();
   app.prefs.edit().putInt("cw",280).putInt("ch",160).apply();
@@ -49,6 +53,15 @@ final class PreviewActivity {
     app.label.getWidth()!=width||app.label.getHeight()!=height)throw new AssertionError("Sticker bounds changed");
   app.fit();app.resetHistory();
   String screen=app.getIntent().getStringExtra("editor");
+  if("library".equals(screen)){
+   // Remove only synthetic thumbnails in the emulator fixture.
+   for(String file:saved)app.deleteFile(file);
+   app.writeLabel(new android.widget.EditText(app),"Premio Crown");
+   android.os.SystemClock.sleep(5);
+   app.writeLabel(new android.widget.EditText(app),"Twin Cup");
+   app.library();
+  }
+  if("settings".equals(screen))app.settings();
   if("align".equals(screen)){
    int x=app.placement.x,y=app.placement.y;
    Alignment draft=new Alignment(app,true,new int[]{0,0});

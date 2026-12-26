@@ -7,13 +7,16 @@ import android.view.View;
 
 /** Line icons drawn on a 24 unit grid, so they share one weight and stay sharp at any density. */
 final class Icon extends Drawable {
- static final int PRINTER=0,WIFI=1,BLUETOOTH=2,GEAR=3,UPLOAD=4,IMAGE=5,ROTATE=6,DARKNESS=7,CHECK=8,ALERT=9,
-  MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,RADIO_ON=17,RADIO_OFF=18,CENTER=19,
-  UNDO=20,REDO=21,INVERT=22,BARCODE=23,SAVE=24,FOLDER=25,LEFT=26,RIGHT=27,UP=28,DOWN=29;
+ static final int PRINTER=0,WIFI=1,BLUETOOTH=2,GEAR=3,IMAGE=5,ROTATE=6,DARKNESS=7,CHECK=8,ALERT=9,
+  MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,CENTER=19,
+  UNDO=20,REDO=21,INVERT=22,BARCODE=23,SAVE=24,FOLDER=25,LEFT=26,RIGHT=27,UP=28,DOWN=29,
+  CLOSE=30,BATTERY=31,DOWNLOAD=32,INFO=33;
  final int kind,size;
+ /** Battery charge from 0 to 100. Used only by the battery icon. */
+ int charge;
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  Icon(int kind,int size,int color){
-  this.kind=kind;this.size=size;p.setColor(color);p.setStrokeWidth(1.9f);
+  this.kind=kind;this.size=size;p.setColor(color);p.setStrokeWidth(1.7f);
   p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(Paint.Style.STROKE);
  }
  void path(Canvas c,float... xy){
@@ -33,12 +36,23 @@ final class Icon extends Drawable {
     dot(c,12,18.6f,1.5f);break;
    case BLUETOOTH:path(c,7,7,17,17,12,22,12,2,17,7,7,17);break;
    case GEAR:
-    c.drawCircle(12,12,6.4f,p);c.drawCircle(12,12,2.4f,p);
-    for(int i=0;i<8;i++){c.drawLine(12,5,12,2.8f,p);c.rotate(45,12,12);}
-    break;
-   case UPLOAD:path(c,12,16,12,4);path(c,7,9,12,4,17,9);path(c,4,15,4,20,20,20,20,15);break;
+    // Eight teeth: two points on the outer edge, then two at the base, for each tooth.
+    Path gear=new Path();
+    for(int i=0;i<32;i++){
+     double angle=Math.toRadians(i/4*45+new float[]{-15,-9,9,15}[i%4]);
+     float radius=i%4==1||i%4==2?9.6f:7.2f;
+     float x=12+radius*(float)Math.sin(angle),y=12-radius*(float)Math.cos(angle);
+     if(i==0)gear.moveTo(x,y);else gear.lineTo(x,y);
+    }
+    gear.close();c.drawPath(gear,p);c.drawCircle(12,12,2.9f,p);break;
+   case DOWNLOAD:path(c,12,4,12,15);path(c,7,10.5f,12,15.5f,17,10.5f);path(c,4,17,4,20,20,20,20,17);break;
+   case CLOSE:path(c,6.5f,6.5f,17.5f,17.5f);path(c,17.5f,6.5f,6.5f,17.5f);break;
+   case INFO:c.drawCircle(12,12,9,p);path(c,12,11.5f,12,17);dot(c,12,7.8f,1.2f);break;
+   case BATTERY:
+    c.drawRoundRect(2,7,19,17,2.5f,2.5f,p);path(c,22,10.8f,22,13.2f);p.setStyle(Paint.Style.FILL);
+    c.drawRect(4.5f,9.5f,4.5f+12*Math.max(0,Math.min(100,charge))/100f,14.5f,p);p.setStyle(Paint.Style.STROKE);break;
    case IMAGE:c.drawRoundRect(3,4,21,20,2.5f,2.5f,p);dot(c,8.5f,9.3f,1.5f);path(c,4,18,9.5f,13,13,16,16.5f,12,20.5f,16);break;
-   case ROTATE:c.drawArc(4,4,20,20,0,300,false,p);path(c,12.1f,6.1f,16,5.07f,15,1.4f);break;
+   case ROTATE:c.drawArc(4,4,20,20,30,305,false,p);path(c,19.6f,3.8f,19.6f,8.6f,14.8f,8.6f);break;
    case DARKNESS:
     c.drawCircle(12,12,8.5f,p);p.setStyle(Paint.Style.FILL);c.drawArc(3.5f,3.5f,20.5f,20.5f,-90,180,true,p);
     p.setStyle(Paint.Style.STROKE);break;
@@ -49,15 +63,13 @@ final class Icon extends Drawable {
    case FEED:c.drawRoundRect(5,3,19,9,1.5f,1.5f,p);path(c,12,12.5f,12,21);path(c,8,17,12,21,16,17);break;
    case RETRACT:c.drawRoundRect(5,3,19,9,1.5f,1.5f,p);path(c,12,21,12,12.5f);path(c,8,16.5f,12,12.5f,16,16.5f);break;
    case CALIBRATE:
-    c.drawCircle(12,12,6,p);path(c,12,2,12,6);path(c,12,18,12,22);path(c,2,12,6,12);path(c,18,12,22,12);
-    dot(c,12,12,1.4f);break;
+    // One sticker between two marks, which is what calibration measures.
+    c.drawRoundRect(5,8,19,16,1.5f,1.5f,p);path(c,3,4,21,4);path(c,3,20,21,20);break;
    case EDIT:path(c,4,20,5,16,16,5,19,8,8,19,4,20);break;
    case CHEVRON:path(c,9,6,15,12,9,18);break;
    case CENTER:
     c.drawCircle(12,12,7,p);dot(c,12,12,2);
     path(c,12,2,12,6);path(c,12,18,12,22);path(c,2,12,6,12);path(c,18,12,22,12);break;
-   case RADIO_ON:c.drawCircle(12,12,9,p);dot(c,12,12,5);break;
-   case RADIO_OFF:c.drawCircle(12,12,9,p);break;
    case UNDO:case REDO:
     if(kind==REDO)c.scale(-1,1,12,12);
     path(c,8,5,4,9,8,13);path(c,4,9,14.5f,9);c.drawArc(9.5f,9,19.5f,19,-90,180,false,p);path(c,14.5f,19,9,19);break;
@@ -110,9 +122,9 @@ final class LabelView extends View {
   if(s<=0)return;
   dots.setFilterBitmap(s<1);
   RectF box=sticker(s);
-  float r=Math.min(8*d,Placement.MARGIN*s*2);
-  paint.setColor(0x140f2747);
-  for(int i=1;i<4;i++)c.drawRoundRect(box.left-i*d,box.top,box.right+i*d,box.bottom+2*i*d,r+i*d,r+i*d,paint);
+  float r=Math.min(6*d,Placement.MARGIN*s*2);
+  paint.setColor(0x0c000000);
+  for(int i=1;i<4;i++)c.drawRoundRect(box.left-i*d,box.top,box.right+i*d,box.bottom+1.5f*i*d,r+i*d,r+i*d,paint);
   paint.setColor(Color.WHITE);c.drawRoundRect(box,r,r,paint);
   int m=axes?0:Placement.MARGIN;
   RectF ink=new RectF(box);ink.inset(m*s,m*s);
@@ -121,8 +133,8 @@ final class LabelView extends View {
   c.drawBitmap(label,new Rect(m,m,label.getWidth()-m,label.getHeight()-m),ink,dots);
   c.restore();
   // Draw guides only on the screen canvas. Never add them to the print raster.
-  guide.setStyle(Paint.Style.STROKE);guide.setStrokeWidth(2*d);
-  guide.setColor(0xff102945);guide.setPathEffect(null);
+  guide.setStyle(Paint.Style.STROKE);guide.setStrokeWidth(d);
+  guide.setColor(0xff8c908c);guide.setPathEffect(null);
   c.drawRoundRect(box,r,r,guide);
   if(axes){
    guide.setStrokeWidth(d);guide.setColor(0xba008a85);
@@ -138,7 +150,7 @@ final class LabelView extends View {
     box.left+(a.right+a.x)*s,box.top+(a.bottom+a.y)*s);
   float padding=Math.min(3*d,Placement.MARGIN*s/2);
   outline.inset(-padding,-padding);
-  guide.setColor(0xff1466d9);guide.setStrokeWidth(1.25f*d);
+  guide.setColor(Main.BLUE);guide.setStrokeWidth(1.25f*d);
   guide.setPathEffect(new DashPathEffect(new float[]{5*d,3*d},0));
   c.drawRect(outline,guide);
   guide.setPathEffect(null);guide.setStrokeWidth(2*d);
@@ -153,7 +165,7 @@ final class LabelView extends View {
  void rulers(Canvas c,RectF box,float s){
   float mm=8*s;
   int every=mm<3*d?5:1;
-  guide.setColor(0xff7288a6);guide.setStrokeWidth(d);
+  guide.setColor(Main.OFF);guide.setStrokeWidth(d);
   for(int axis=0;axis<2;axis++){
    float middle=axis==0?box.centerX():box.centerY(),edge=(axis==0?box.top:box.left)-3*d;
    int count=(int)((axis==0?box.width():box.height())/2/mm);
@@ -167,7 +179,7 @@ final class LabelView extends View {
  }
  void marker(Canvas c,float x,float y,boolean zero){
   paint.setColor(Color.WHITE);c.drawCircle(x,y,7*d,paint);
-  paint.setColor(zero?0xff008a85:0xff1560d4);c.drawCircle(x,y,5*d,paint);
+  paint.setColor(zero?0xff008a85:Main.BLUE);c.drawCircle(x,y,5*d,paint);
  }
 }
 
@@ -227,15 +239,15 @@ final class StickerSizer extends View {
    p.setColor(0xff111111);
    for(float top:new float[]{y-gap,y+sh})c.drawRect(x-5*d,top+3*d,x+sw+5*d,top+gap-3*d,p);
   }
-  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2*d);p.setColor(known?0xff1560d4:0xff7288a6);
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2*d);p.setColor(known?Main.BLUE:Main.OFF);
   c.drawRoundRect(x,y,x+sw,y+sh,r,r,p);p.setStyle(Paint.Style.FILL);
   c.restore();
-  p.setColor(0xff0f2747);
+  p.setColor(Main.INK);
   String wide=known?Alignment.mm(w)+" mm":"Width",tall=known?Alignment.mm(h)+" mm":"Height";
   c.drawText(wide,centerX()-p.measureText(wide)/2,band-7*d,p);
   c.drawText(tall,Math.max(6*d,x-13*d-p.measureText(tall)),centerY()+p.getTextSize()/3,p);
   p.setColor(Color.WHITE);c.drawCircle(x+sw,y+sh,12*d,p);
-  p.setColor(0xff1560d4);c.drawCircle(x+sw,y+sh,10*d,p);
+  p.setColor(Main.BLUE);c.drawCircle(x+sw,y+sh,10*d,p);
   p.setColor(Color.WHITE);p.setStrokeWidth(2*d);
   c.drawLine(x+sw-4*d,y+sh-4*d,x+sw+4*d,y+sh+4*d,p);
   for(int i=-1;i<2;i+=2){
@@ -245,7 +257,10 @@ final class StickerSizer extends View {
  }
 }
 
-/** Flat drawing of the back of the paper: a line right across, or a short mark at the edge. */
+/**
+ * Flat drawing of the back of the paper: a line right across, a short mark at the edge, or a custom size.
+ * The selected roll gets an outline and a check mark, so the choice does not depend on color alone.
+ */
 final class RollArt extends View {
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  final boolean edge;
@@ -254,9 +269,19 @@ final class RollArt extends View {
  final float d;
  RollArt(Context c,boolean edge){super(c);this.edge=edge;d=getResources().getDisplayMetrics().density;}
  @Override protected void onDraw(Canvas c){
-  float w=getWidth(),h=getHeight(),r=10*d;
-  Path frame=new Path();frame.addRoundRect(new RectF(0,0,w,h),r,r,Path.Direction.CW);c.clipPath(frame);
-  c.drawColor(0xffd9e5f5);
+  float w=getWidth(),h=getHeight(),r=8*d;
+  Path frame=new Path();frame.addRoundRect(new RectF(0,0,w,h),r,r,Path.Direction.CW);
+  c.save();c.clipPath(frame);c.drawColor(Main.PALE);
+  p.setStyle(Paint.Style.FILL);drawPaper(c,w,h);c.restore();
+  if(!isSelected())return;
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2*d);p.setColor(Main.BLUE);
+  c.drawRoundRect(d,d,w-d,h-d,r-d,r-d,p);p.setStyle(Paint.Style.FILL);
+  float x=14*d,y=14*d;
+  c.drawCircle(x,y,8*d,p);
+  p.setColor(Color.WHITE);p.setStrokeWidth(1.8f*d);p.setStrokeCap(Paint.Cap.ROUND);
+  c.drawLine(x-3.5f*d,y+.3f*d,x-d,y+2.8f*d,p);c.drawLine(x-d,y+2.8f*d,x+3.7f*d,y-2.5f*d,p);
+ }
+ void drawPaper(Canvas c,float w,float h){
   if(aspect>0){
    float sw=Math.min(w*.86f,h*.62f*aspect),sh=sw/aspect;
    float x=(w-sw)/2,y=(h-sh)/2;
@@ -269,11 +294,10 @@ final class RollArt extends View {
    }
    return;
   }
-  float left=w*.14f,right=w*.86f,wide=right-left,bar=7*d,first=h*.22f,second=h*.78f;
-  p.setColor(0x1f0f2747);c.drawRect(left-2*d,0,right+2*d,h,p);
-  p.setColor(0xfffffaf0);c.drawRect(left,0,right,h,p);
-  p.setColor(0xfff1e7d2);
-  float gap=bar/2+5*d,inset=6*d,round=5*d;
+  float wide=Math.min(w*.8f,h*1.35f),left=(w-wide)/2,right=left+wide,bar=5*d,first=h*.2f,second=h*.8f;
+  p.setColor(0xffeadbbc);c.drawRect(left,0,right,h,p);
+  p.setColor(0xfffffaf0);
+  float gap=bar/2+2.5f*d,inset=5*d,round=3*d;
   c.drawRoundRect(left+inset,first+gap,right-inset,second-gap,round,round,p);
   c.drawRoundRect(left+inset,-h,right-inset,first-gap,round,round,p);
   c.drawRoundRect(left+inset,second+gap,right-inset,h*2,round,round,p);
