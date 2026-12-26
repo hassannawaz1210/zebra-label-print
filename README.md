@@ -15,7 +15,7 @@ These presets are for two specific stocks. Check dimensions and sensor position 
 
 Measure the white sticker across the roll and along the feed direction in millimeters. Exclude the backing and gap. The app supports custom faces 12–48 mm wide and 10–100 mm high, rounded to printer dots. Check that the backing and roll diameter fit the printer. The ZQ610 Plus accepts a roll up to 55.8 mm in diameter. See [Zebra media specifications](https://docs.zebra.com/us/en/printers/mobile/zq610-plus-zq620-plus-zq630-plus-user-guide/r-zq6x0plus-specifications/r-zq6x0plus-media-specifications.html).
 
-Choose **Custom roll** on Android or **Settings → Roll setup → Roll 3** on Windows. Choose gap sensing for separated stickers with clear gaps or black mark sensing for stripes crossing the sensor. Save before loading, then calibrate with the matching roll installed before printing. Calibration measures spacing along the feed, including the gap. It cannot determine sticker width. Use **Align this roll** on Android or the offsets in **Roll setup** on Windows for consistent placement errors.
+On Android, tap **+** beside **Loaded roll**. After you save your custom roll, use the pencil on its picture to edit it. On Windows, choose **Settings → Roll setup → Roll 3**. Choose gap sensing for separated stickers with clear gaps or black mark sensing for stripes crossing the sensor. Save before loading, then calibrate with the matching roll installed before printing. Calibration measures spacing along the feed, including the gap. It cannot determine sticker width. Use **Align this roll** on Android or the offsets in **Roll setup** on Windows for consistent placement errors.
 
 ## Fixing a consistent shift
 
@@ -28,15 +28,15 @@ For example, if every label prints 1 mm too far left on one roll, move that roll
 ## Editing and printing
 
 - Drag the image inside the sticker to move it. Double-click the sticker on Windows or tap **Center** on Android to return to the center. The dashed guide follows the artwork. Only the artwork prints.
-- Open **Saved labels** to reuse a design on this device. Choose **Save label** on Android or **Saved labels → Save current label** on Windows to save your work. The app saves the source and preview locally. Restoring a design resets the copy count to one. Delete it from Saved labels when you no longer need it.
+- Open **Saved labels** using the folder icon on Android or the **Saved labels** button on Windows. Type part of a name in **Search labels** to filter the list as you type. Clear the search to see all designs again. Choose **Save label** on Android or **Saved labels → Save current label** on Windows to save your work. The app saves the source and preview locally. Restoring a design resets the copy count to one. Delete it from Saved labels when you no longer need it.
 - Android shows undo and redo arrows next to the preview caption and **Invert** alongside **Darkness**. Windows has them in **Adjust**. Invert reverses black and white inside the image rectangle and leaves the surrounding paper white.
-- **Check barcode** runs only when you choose it. Look beside **Center** on Android or above the preview on Windows. It tries to read a single code in the preview and compares it with the original if readable. The Print button skips barcode checks. Scan a physical test sticker before a batch.
+- **Check barcode** runs only when you choose it. Look beside **Save label** on Android or above the preview on Windows. It tries to read a single code in the preview and compares it with the original if readable. The Print button skips barcode checks. Scan a physical test sticker before a batch.
 - Choose more than one copy to print one first, check the sticker and then print the remainder. After an interruption, count the physical stickers before choosing another quantity.
 - A battery percentage after a printer check is the last reported charge, when available.
 
 ## Android
 
-Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your printer. The app tries Zebra discovery directly on your local Wi-Fi subnet (up to the local /24) and falls back to broadcast. If discovery fails, enter the address in Settings. A green check means that the printer responded in the last minute. Roll warnings are shown separately. For Bluetooth, pair in Android settings first and allow nearby device access.
+Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your printer. The app tries Zebra discovery directly on your local Wi-Fi subnet (up to the local /24) and falls back to broadcast. If discovery fails, enter the address in Settings. Green **Connected** text means that the printer responded in the last minute. Roll warnings are shown separately. For Bluetooth, pair in Android settings first and allow nearby device access.
 
 Select the roll and open an image. The solid outline shows the sticker in the proportions of the selected roll. The dashed blue outline follows the artwork. Neither guide prints.
 
