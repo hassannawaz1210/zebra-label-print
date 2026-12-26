@@ -24,12 +24,14 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd label -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
       - name: Build test APK and check printer commands offline
         run: |
+          export JAVA_HOME="$JAVA_HOME_11_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
           bash android/build.sh
           javac -d dist android/Printer.java tests/PrinterTest.java
           java -cp dist app.zebralabelprint.mobile.PrinterTest
       - name: Check launch and capture screens
         run: |
-          trap 'tail -50 "$RUNNER_TEMP/emulator.log"; adb logcat -d -b crash | tail -50' ERR
+          trap 'tail -50 "$RUNNER_TEMP/emulator.log"; timeout 10 adb logcat -d -b crash | tail -50' ERR
           sleep 3; tail -20 "$RUNNER_TEMP/emulator.log"
           timeout 90 adb wait-for-device
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
