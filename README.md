@@ -17,6 +17,14 @@ Measure the white sticker across the roll and along the feed direction in millim
 
 Choose **Custom roll** on Android or **Settings → Roll setup → Roll 3** on Windows. Choose gap sensing for separated stickers with clear gaps or black mark sensing for stripes crossing the sensor. Save before loading, then calibrate with the matching roll installed before printing. Calibration measures spacing along the feed, including the gap. It cannot determine sticker width. Use **Align this roll** on Android or the offsets in **Roll setup** on Windows for consistent placement errors.
 
+## Fixing a consistent shift
+
+For example, if every label prints 1 mm too far left on one roll, move that roll’s alignment 1 mm to the right. Each roll keeps its own correction. The range is ±4 mm. The printer moves in whole dots, about 0.125 mm each.
+
+- **Android** — Open **Settings → Align this roll**. Drag the image against the fixed center lines, type the horizontal and vertical distances, or hold an arrow to move repeatedly. Negative values move left or up. **Show guide** switches from your design to a test pattern. **Print one guide** prints that pattern with the current adjustments. Tap **Save** to keep the correction.
+- **Windows** — Open **Settings → Roll setup**. Drag the blue guide or type offsets. Double-click the guide to center it. **Test print** uses the draft position. **Save roll** keeps the change.
+- For a single design, move the artwork on the main preview. On Android you can also tap the line under the image and type exact distances.
+
 ## Editing and printing
 
 - Drag the image inside the sticker to move it. Double-click the sticker on Windows or tap **Center** on Android to return to the center. The dashed guide follows the artwork. Only the artwork prints.
@@ -33,14 +41,18 @@ Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your 
 Select the roll and open an image. The solid outline shows the sticker in the proportions of the selected roll. The dashed blue outline follows the artwork. Neither guide prints.
 
 - Drag to move the image. The distances under the sticker show how far it moved from the center.
-- Pinch or use **Size** to resize the image. Tap the percentage to return to the original fit.
+- Pinch or use **Size** to resize the image. Tap the percentage to preview an exact size. Choose **100%** to restore the original fit, then tap **Apply**.
 - Tap **Center** to reset the position while keeping the size. Changing darkness preserves both. A new image, rotation or roll change resets both.
+- Tap the copy count to enter 1–99 or choose a preset. Tap **Darkness** to try an exact value from 20 to 245, then choose **Done** or **Cancel**.
+- For custom rolls, drag the blue corner of the sticker or enter the measured dimensions. Check the dimensions against the physical roll before saving.
 
 The preview and print job use the same black-and-white image. Print one copy to check the physical alignment before printing a batch.
 
 The phone connects directly to the printer. The app checks GitHub for new versions when opened, at most once a day after a successful check. To check immediately, choose **Settings → Check for updates**. Download the APK and confirm the update in Android.
 
 ## Windows
+
+In **Adjust**, type the image size or darkness in the number boxes or use the sliders.
 
 Use the portable EXE from a writable folder on Windows 10 or 11 with .NET Framework 4.8. The app supports Wi-Fi, paired Bluetooth Classic and USB. Clicking USB or Bluetooth checks the configured printer and roll. Clicking Wi-Fi starts a new search. Click the selected connection again to retry. These checks do not feed paper. On first use connect the Zebra via USB, approve reading its details and confirm its serial number. The app stores a local printer profile under `%LocalAppData%\PrintSticker`. Repeat with **Settings → Wi-Fi → Set up printer via USB**. Existing installations can still use `%ProgramData%\PrintSticker\zebra.txt`. Keep both files private. Windows checks the latest release on launch and every four hours. To check immediately, choose **Settings → Printer tools → Check for updates**. Newer signed packages are applied on normal exit. The next launch runs the updated version. An update leaves the previous executable next to the app with the .previous extension. Failed downloads leave the app usable offline.
 
