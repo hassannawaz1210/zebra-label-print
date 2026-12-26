@@ -81,26 +81,44 @@ partial class Sticker {
   label.Save(path+".thumb",System.Drawing.Imaging.ImageFormat.Png);
   File.WriteAllLines(path+".txt",new[]{fileName.Text,current.ToString(),W.ToString(),H.ToString(),Active.sensor,style.ToString(),size.Value.ToString(),tone.Value.ToString(),inverted.ToString(),moveX.ToString(),moveY.ToString()});
  }
+ [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+ static extern IntPtr SendTextMessage(IntPtr window,int message,IntPtr option,string text);
+ // Gray hint shown while the text box is empty, even when it has focus.
+ static void Hint(TextBox input,string text){
+  const int setCueBanner=0x1501;
+  input.HandleCreated+=delegate{SendTextMessage(input.Handle,setCueBanner,new IntPtr(1),text);};
+ }
  void LibraryDialog(){
   if(busy)return;
-  try{using(var f=new Form{Text="Saved labels",ClientSize=new Size(490,410),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
+  try{using(var f=CreateLibraryDialog())f.ShowDialog(this);}
+  catch(Exception){Status("Could not open saved labels.",true);}
+ }
+ Form CreateLibraryDialog(){
+  var f=new Form{Text="Saved labels",ClientSize=new Size(490,450),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false};
+  try{
    Btn(f,"Save current label",12,12,190,40,delegate{try{SaveLabel();f.Close();Status("Label saved on this PC.");}catch(Exception){MessageBox.Show(f,"Could not save this label.");}},source!=null).Enabled=source!=null;
    Txt(f,source==null?"Open an image to save it here.":"Click a saved label to reopen it.",216,12,258,40,10,muted);
-   var list=Put(f,new Panel{AutoScroll=true},12,64,466,332);
+   var field=Put(f,new Panel{BackColor=pale,Cursor=Cursors.IBeam},12,62,466,34);
+   var search=Put(field,new TextBox{BorderStyle=BorderStyle.None,BackColor=pale,ForeColor=navy,Font=Face(11,false),AccessibleName="Search labels",AccessibleDescription="Search labels"},10,7,416,20);
+   Hint(search,"Search labels");field.Click+=delegate{search.Focus();};
+   var clear=Btn(field,"×",432,0,34,34,delegate{search.Focus();search.Clear();});
+   clear.Font=Face(14,false);clear.AccessibleName="Clear search";clear.Visible=false;
+   var list=Put(f,new Panel{AutoScroll=true},12,106,466,332);
    string[] files=Directory.Exists(Library)?Directory.GetFiles(Library,"*.txt"):new string[0];
    Array.Sort(files);Array.Reverse(files);
-   int y=0;
+   var rows=new List<Panel>(); // Each Tag holds the label name to search.
    foreach(string file in files){
     try{
      string path=Path.ChangeExtension(file,null);
      string[] a=File.ReadAllLines(file);
      int index=int.Parse(a[1]);
      string title=a[0]+"   ·   "+(int.Parse(a[2])/8.0).ToString("0.#")+" × "+(int.Parse(a[3])/8.0).ToString("0.#")+" mm";
-     using(var thumb=new Bitmap(path+".thumb")){
-      var pic=Put(list,new PictureBox{Image=new Bitmap(thumb),SizeMode=PictureBoxSizeMode.Zoom},0,y,98,60);
-      pic.Disposed+=delegate{pic.Image.Dispose();};
-     }
-     var reopen=Btn(list,title,105,y,252,60,delegate{
+     PictureBox pic;
+     using(var thumb=new Bitmap(path+".thumb"))pic=new PictureBox{Image=new Bitmap(thumb),SizeMode=PictureBoxSizeMode.Zoom};
+     pic.Disposed+=delegate{pic.Image.Dispose();};
+     var row=Put(list,new Panel{Tag=a[0]},0,rows.Count*68,440,60);
+     rows.Add(row);Put(row,pic,0,0,98,60);
+     var reopen=Btn(row,title,105,0,252,60,delegate{
       try{
        Roll roll=rolls[index];
        if(roll.w.ToString()!=a[2]||roll.h.ToString()!=a[3]||roll.sensor!=a[4]){MessageBox.Show(f,"Restore this roll in Roll setup first.");return;}
@@ -112,15 +130,38 @@ partial class Sticker {
       }catch(Exception){MessageBox.Show(f,"Could not open this label.");}
      });
      reopen.TextAlign=ContentAlignment.MiddleLeft;reopen.UseMnemonic=false;reopen.AutoEllipsis=true;
-     Btn(list,"Delete",364,y,76,60,delegate{
+     Btn(row,"Delete",364,0,76,60,delegate{
       if(MessageBox.Show(f,"Delete this saved label?","Saved labels",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
       try{File.Delete(file);File.Delete(path+".png");File.Delete(path+".thumb");f.Close();}catch(IOException){MessageBox.Show(f,"Could not delete label.");}
-     });y+=68;
+     });
     }catch(Exception){continue;}
    }
-   if(y==0)Txt(list,"Save a label to reuse its image and adjustments.",6,12,430,48,10,muted);
-   f.ShowDialog(this);
-  }}catch(Exception){Status("Could not open saved labels.",true);}
+   if(rows.Count==0){
+    field.Visible=false;list.SetBounds(12,64,466,374);
+    Txt(list,"No saved labels yet.\nSave a label to reuse its image and adjustments.",6,12,430,48,10,muted);
+    return f;
+   }
+   var noMatch=Txt(list,"No matching labels.\nTry another name or clear the search.",6,12,430,48,10,muted);
+   noMatch.Visible=false;
+   // Rows keep their loaded thumbnails. Searching only shows, hides and moves them.
+   search.TextChanged+=delegate{
+    string query=search.Text.Trim();
+    clear.Visible=search.TextLength>0;
+    // Row positions are relative to the scroll offset, so return to the top first.
+    list.AutoScrollPosition=Point.Empty;
+    list.SuspendLayout();
+    int y=0;
+    foreach(var row in rows){
+     bool match=((string)row.Tag).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0;
+     if(match){row.Location=new Point(0,y);y+=68;}
+     row.Visible=match;
+    }
+    noMatch.Location=new Point(6,12);noMatch.Visible=y==0;
+    list.ResumeLayout(true);
+   };
+   f.ActiveControl=search;
+   return f;
+  }catch(Exception){f.Dispose();throw;}
  }
  async void Setup(){
   if(busy)return;
