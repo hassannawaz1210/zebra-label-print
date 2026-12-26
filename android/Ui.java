@@ -71,12 +71,14 @@ final class LabelView extends View {
  final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG),dots=new Paint();
  final float d;
  Bitmap label;
+ Placement artwork;
+ final Paint guide=new Paint(Paint.ANTI_ALIAS_FLAG);
  LabelView(Context c){super(c);d=getResources().getDisplayMetrics().density;}
  void show(Bitmap b){label=b;invalidate();}
  float dotScale(){
   if(label==null)return 0;
   float scale=Math.min((getWidth()-32*d)/label.getWidth(),(getHeight()-32*d)/label.getHeight());
-  return scale>=2?(float)Math.floor(scale):scale;
+  return scale;
  }
  RectF sticker(float scale){
   float w=label.getWidth()*scale,h=label.getHeight()*scale;
@@ -86,7 +88,7 @@ final class LabelView extends View {
  @Override protected void onDraw(Canvas c){
   float s=dotScale();
   if(s<=0)return;
-  dots.setFilterBitmap(s<2);
+  dots.setFilterBitmap(s<1);
   RectF box=sticker(s);
   float r=Math.min(8*d,Placement.MARGIN*s*2);
   paint.setColor(0x140f2747);
@@ -95,6 +97,26 @@ final class LabelView extends View {
   int m=Placement.MARGIN;
   RectF ink=new RectF(box);ink.inset(m*s,m*s);
   c.drawBitmap(label,new Rect(m,m,label.getWidth()-m,label.getHeight()-m),ink,dots);
+  // Draw guides only on the screen canvas. Never add them to the print raster.
+  guide.setStyle(Paint.Style.STROKE);guide.setStrokeWidth(2*d);
+  guide.setColor(0xff102945);guide.setPathEffect(null);
+  c.drawRoundRect(box,r,r,guide);
+  Placement a=artwork;
+  if(a==null||a.right<=a.left)return;
+  RectF outline=new RectF(box.left+(a.left+a.x)*s,box.top+(a.top+a.y)*s,
+    box.left+(a.right+a.x)*s,box.top+(a.bottom+a.y)*s);
+  float padding=Math.min(3*d,Placement.MARGIN*s/2);
+  outline.inset(-padding,-padding);
+  guide.setColor(0xff1466d9);guide.setStrokeWidth(1.25f*d);
+  guide.setPathEffect(new DashPathEffect(new float[]{5*d,3*d},0));
+  c.drawRect(outline,guide);
+  guide.setPathEffect(null);guide.setStrokeWidth(2*d);
+  float len=Math.min(9*d,Math.min(outline.width(),outline.height())/3);
+  for(int i=0;i<4;i++){
+   float x=i%2==0?outline.left:outline.right,y=i<2?outline.top:outline.bottom;
+   c.drawLine(x,y,x+(i%2==0?len:-len),y,guide);
+   c.drawLine(x,y,x,y+(i<2?len:-len),guide);
+  }
  }
 }
 

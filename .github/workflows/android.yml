@@ -33,7 +33,7 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_11_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           cp tests/PreviewActivity.java android/
-          sed -i '/<application /a\  <activity android:name=".PreviewActivity" android:exported="true"/>' android/AndroidManifest.xml
+          sed -i '/setContentView(page);refresh();/a\  if(getIntent().getBooleanExtra("sample",false))PreviewActivity.load(this);' android/Main.java
           bash android/build.sh
           javac -d dist android/Placement.java android/Printer.java tests/PrinterTest.java
           java -cp dist app.zebralabelprint.mobile.PrinterTest
@@ -57,24 +57,38 @@ jobs:
           sleep 1
           adb exec-out screencap -p > settings.png
           adb shell input keyevent 4
-          adb shell am start -W -n app.zebralabelprint.mobile/.PreviewActivity
+          adb shell am start -S -W -n app.zebralabelprint.mobile/.Main --ez sample true
           sleep 2
-          adb exec-out screencap -p > centered.png
-          adb shell input swipe 405 660 485 700 600
-          sleep 1
-          adb exec-out screencap -p > moved.png
-          adb shell uiautomator dump /sdcard/placement.xml
-          adb shell cat /sdcard/placement.xml | grep -q '→'
-          adb pull /sdcard/placement.xml placement.xml
           python3 - <<'PY'
           import re,subprocess,xml.etree.ElementTree as ET
-          button = ET.parse("placement.xml").find(".//node[@content-desc='Center']")
-          x,y,r,b=map(int,re.findall(r"[0-9]+",button.get("bounds")))
-          subprocess.run(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)],check=True)
+          def screen(name):
+              subprocess.run(["adb","shell","uiautomator","dump","/sdcard/placement.xml"],check=True)
+              xml=subprocess.check_output(["adb","shell","cat","/sdcard/placement.xml"])
+              with open(name+".png","wb") as out:
+                  subprocess.run(["adb","exec-out","screencap","-p"],stdout=out,check=True)
+              return ET.fromstring(xml)
+          def point(tree,desc,fraction=.5):
+              node=tree.find(".//node[@content-desc='"+desc+"']")
+              assert node is not None,ET.tostring(tree)
+              x,y,r,b=map(int,re.findall(r"[0-9]+",node.get("bounds")))
+              return str(int(x+(r-x)*fraction)),str((y+b)//2)
+          def touch(*args):
+              subprocess.run(["adb","shell","input",*args],check=True)
+          x,y=point(screen("centered"),"Drag to position the image on the sticker")
+          touch("swipe",x,y,str(int(x)+80),str(int(y)+40),"600")
+          moved=screen("moved")
+          assert "→" in ET.tostring(moved,encoding="unicode")
+          touch("tap",*point(moved,"Image size",.25))
+          resized=screen("resized")
+          assert resized.find(".//node[@text='100%']") is None
+          touch("tap",*point(resized,"Center"))
+          assert "Drag or pinch" in ET.tostring(screen("reset"),encoding="unicode")
           PY
-          sleep 1
+          adb shell am start -S -W -n app.zebralabelprint.mobile/.Main --ez sample true --ez small true
+          sleep 2
+          adb exec-out screencap -p > small.png
           adb shell uiautomator dump /sdcard/placement.xml
-          adb shell cat /sdcard/placement.xml | grep -q 'Drag to move'
+          adb shell cat /sdcard/placement.xml | grep '30 × 22.5 mm  ·  Drag or pinch' > /dev/null
           adb shell wm size 720x1360
           adb shell settings put system font_scale 1.15
           sleep 2

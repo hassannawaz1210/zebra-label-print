@@ -160,6 +160,7 @@ public class Main extends Activity {
   boolean ready=label!=null&&!busy;
   print.setEnabled(ready);print.setBackground(touch(shape(ready?BLUE:OFF,0,14),0x40ffffff));
   empty.setVisibility(label==null?View.VISIBLE:View.GONE);
+  sizing.setVisibility(label==null?View.GONE:View.VISIBLE);
   tools.setVisibility(label==null?View.GONE:View.VISIBLE);
   caption.setVisibility(label==null?View.GONE:View.VISIBLE);
   describePosition();
@@ -201,12 +202,28 @@ public class Main extends Activity {
   put(root,stage,-1,tall,0,0,0,0,0);
   caption=text("",13,MUTED,false);caption.setGravity(Gravity.CENTER);put(root,caption,-1,-2,0,0,8,0,0);
 
+  sizing=box(false);sizing.setGravity(Gravity.CENTER_VERTICAL);
+  put(sizing,text("Size",14,NAVY,true),-2,-2,0,4,0,0,0);
+  sizeBar=new SeekBar(this);sizeBar.setContentDescription("Image size");
+  sizeBar.setProgressTintList(ColorStateList.valueOf(BLUE));sizeBar.setThumbTintList(ColorStateList.valueOf(BLUE));
+  sizeBar.setMin(20);controls.add(sizeBar);
+  sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar bar,int value,boolean user){if(user)resize(value);}
+   public void onStartTrackingTouch(SeekBar bar){}
+   public void onStopTrackingTouch(SeekBar bar){}
+  });
+  put(sizing,sizeBar,0,48,1,0,0,0,0);
+  percentage=text("",14,BLUE,true);percentage.setGravity(Gravity.CENTER);
+  percentage.setContentDescription("Reset image size to 100%");
+  tap(percentage,()->resize(100));controls.add(percentage);
+  put(sizing,percentage,60,48,0,0,0,0,0);
+  put(root,sizing,-1,-2,0,0,0,0,0);
   tools=box(false);
   put(tools,tile(Icon.IMAGE,"Replace",true,this::choose),0,-1,1,0,0,4,0);
   put(tools,tile(Icon.ROTATE,"Rotate",true,this::rotate),0,-1,1,4,0,4,0);
   put(tools,tile(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,4,0,4,0);
   put(tools,tile(Icon.CENTER,"Center",true,()->position(0,0)),0,-1,1,4,0,0,0);
-  put(root,tools,-1,-2,0,0,10,0,0);
+  put(root,tools,-1,-2,0,0,0,0,0);
 
   put(root,text("Which roll is loaded?",17,NAVY,true),-1,-2,0,0,22,0,0);
   put(root,text("Match the black marks on the back of the paper.",14,MUTED,false),-1,-2,0,0,3,0,10);
@@ -306,17 +323,47 @@ public class Main extends Activity {
   source=Bitmap.createBitmap(source,0,0,source.getWidth(),source.getHeight(),m,true);fit();
  }
  Placement placement;
+ LinearLayout sizing;
+ SeekBar sizeBar;
+ TextView percentage;
+ Rect bounds;
+ float baseScale;
+ int zoom=100,maxZoom;
+ void resize(int value){
+  if(busy||source==null)return;
+  int next=Math.max(20,Math.min(maxZoom,value));
+  if(next==zoom)return;
+  zoom=next;fit(true);
+ }
+ // Trim only matching blank margins. Preserve the original center and aspect ratio.
+ Rect imageBounds(){
+  int w=source.getWidth(),h=source.getHeight(),mx=w/2,my=h/2;
+  int[] row=new int[w];
+  boolean found=false;
+  for(int y=0;y<h;y++){
+   source.getPixels(row,0,w,0,y,w,1);
+   for(int x=0;x<w;x++){
+    int pixel=row[x];
+    if((pixel>>>24)==0||(pixel&0xffffff)==0xffffff)continue;
+    found=true;
+    mx=Math.min(mx,Math.min(x,w-1-x));
+    my=Math.min(my,Math.min(y,h-1-y));
+    if(mx==0&&my==0)return new Rect(0,0,w,h);
+   }
+  }
+  return found?new Rect(mx,my,w-mx,h-my):new Rect(0,0,w,h);
+ }
  void position(int x,int y){
   if(placement==null||busy)return;
   placement.move(x,y);
   label.setPixels(placement.pixels,0,placement.width,0,0,placement.width,placement.height);
-  preview.show(label);
+  preview.artwork=placement;preview.show(label);
   describePosition();
  }
  void describePosition(){
   if(placement==null)return;
   String size=small?"30 × 22.5 mm":"48 × 25.4 mm";
-  String hint="Drag to move";
+  String hint="Drag or pinch";
   int x=placement.x,y=placement.y;
   if(x!=0||y!=0){
    hint=String.format(Locale.getDefault(),"%s %.1f mm   %s %.1f mm",
@@ -327,17 +374,36 @@ public class Main extends Activity {
  final class ImageDrag implements View.OnTouchListener {
   float downX,downY,scale;
   int startX,startY;
-  boolean tracking,moved;
+  boolean tracking,moved,pinching;
+  final ScaleGestureDetector pinch=new ScaleGestureDetector(Main.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+   float percent;
+   @Override public boolean onScaleBegin(ScaleGestureDetector detector){percent=zoom;return true;}
+   @Override public boolean onScale(ScaleGestureDetector detector){
+    percent=Math.max(20,Math.min(maxZoom,percent*detector.getScaleFactor()));
+    resize(Math.round(percent));return true;
+   }
+  });
+  {pinch.setQuickScaleEnabled(false);}
   final int slop=ViewConfiguration.get(Main.this).getScaledTouchSlop();
   @Override public boolean onTouch(View v,MotionEvent e){
    if(busy||placement==null)return false;
    float x=e.getX(),y=e.getY();
+   if(tracking&&e.getActionMasked()!=MotionEvent.ACTION_DOWN){
+    if(e.getPointerCount()>1)pinching=true;
+    pinch.onTouchEvent(e);
+    if(pinching){
+     if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){
+      tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
+     }
+     return true;
+    }
+   }
    switch(e.getActionMasked()){
     case MotionEvent.ACTION_DOWN:
      scale=preview.dotScale();
      if(scale<=0||!preview.sticker(scale).contains(x,y))return false;
      downX=x;downY=y;startX=placement.x;startY=placement.y;
-     tracking=true;moved=false;
+     tracking=true;moved=pinching=false;pinch.onTouchEvent(e);
      v.getParent().requestDisallowInterceptTouchEvent(true);
      return true;
     case MotionEvent.ACTION_MOVE:
@@ -351,7 +417,6 @@ public class Main extends Activity {
       if(!moved)v.performClick();
      }
      return true;
-    case MotionEvent.ACTION_POINTER_DOWN:
     case MotionEvent.ACTION_CANCEL:
      tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
      return true;
@@ -363,9 +428,19 @@ public class Main extends Activity {
  void fit(boolean keepPosition){
   if(source==null)return;
   int w=small?240:384,h=small?180:203;
-  label=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(label);c.drawColor(WHITE);
-  Matrix m=new Matrix();m.setRectToRect(new RectF(0,0,source.getWidth(),source.getHeight()),new RectF(16,12,w-16,h-12),Matrix.ScaleToFit.CENTER);
-  c.drawBitmap(source,m,new Paint(Paint.FILTER_BITMAP_FLAG));
+  if(!keepPosition){
+   label=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+   bounds=imageBounds();zoom=100;
+   baseScale=Math.min((w-32f)/source.getWidth(),(h-24f)/source.getHeight());
+   float limit=Math.min((w-16f)/bounds.width(),(h-16f)/bounds.height());
+   maxZoom=Math.max(100,Math.min(300,(int)(100*limit/baseScale)));
+   sizeBar.setMax(maxZoom);
+  }
+  sizeBar.setProgress(zoom);percentage.setText(zoom+"%");
+  float scale=baseScale*zoom/100f;
+  float x=bounds.width()*scale/2,y=bounds.height()*scale/2;
+  Canvas c=new Canvas(label);c.drawColor(WHITE);
+  c.drawBitmap(source,bounds,new RectF(w/2f-x,h/2f-y,w/2f+x,h/2f+y),new Paint(Paint.FILTER_BITMAP_FLAG));
   int[] px=new int[w*h];label.getPixels(px,0,w,0,0,w,h);
   for(int i=0;i<px.length;i++){
    int v=px[i];px[i]=(Color.red(v)*30+Color.green(v)*59+Color.blue(v)*11)<100*threshold?Color.BLACK:WHITE;
@@ -374,7 +449,7 @@ public class Main extends Activity {
   placement=new Placement(px,w,h);
   if(keepPosition&&old!=null)position(old.x,old.y);
   else position(0,0);
-  refresh();
+  if(!keepPosition)refresh();
  }
  void darkness(){
   if(label==null){message("Add an image first, then adjust darkness.");return;}
