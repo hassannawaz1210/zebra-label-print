@@ -768,7 +768,6 @@ class Sticker : Form {
   }
  }
  void Status(string text,bool failed=false){info.ForeColor=failed?Color.Firebrick:navy;info.Text=text;}
- void Caption(){if(!busy)print.Text="Print "+count.Value+(count.Value==1?" sticker":" stickers");}
  void RefreshImage(){
   level.Text=tone.Value.ToString();percent.Text=size.Value+"%";
   if(loading||source==null)return;
@@ -813,7 +812,7 @@ class Sticker : Form {
    var result=await Task.Run(()=>Run(job,n,()=>stopping,done=>BeginInvoke(new Action(()=>{Light("Connected",Color.SeaGreen);Status("Printing… "+done+" of "+n+" complete");})),host));
    Success();Status(check?"":result);SaveConnection();
   }catch(Exception ex){Failure(ex,check);}
-  finally{wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;address.Enabled=(connection==wifi);busy=false;gear.Enabled=actions.Enabled=settings.Enabled=test.Enabled=canvas.Enabled=true;print.Enabled=label!=null;Caption();}
+  finally{wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;address.Enabled=(connection==wifi);busy=false;gear.Enabled=actions.Enabled=settings.Enabled=test.Enabled=canvas.Enabled=true;print.Enabled=label!=null;print.Text="Print";}
  }
  void Slider(TrackBar t,int min,int max,int start,int top){
   t.AutoSize=false;t.Minimum=min;t.Maximum=max;t.Value=start;t.TickStyle=TickStyle.None;t.BackColor=Color.White;Put(edits,t,15,top,262,31);t.ValueChanged+=delegate{RefreshImage();};
@@ -883,8 +882,16 @@ class Sticker : Form {
   Txt(settings,"Copies",20,244,100,26,11,navy,true);Txt(settings,"1 – 99",184,244,84,26,9,muted).TextAlign=ContentAlignment.MiddleRight;
   count.Minimum=1;count.Maximum=99;count.Font=Face(15,true);count.TextAlign=HorizontalAlignment.Center;
   Btn(settings,"−",20,278,48,38,delegate{if(count.Value>1)count.Value--;});Put(settings,count,78,280,131,36);
-  Btn(settings,"+",220,278,48,38,delegate{if(count.Value<99)count.Value++;});count.ValueChanged+=delegate{Caption();};
-  print=Btn(right,"Print 1 sticker",20,350,248,52,delegate{StartJob(false);},true);print.Enabled=false;
+  Btn(settings,"+",220,278,48,38,delegate{if(count.Value<99)count.Value++;});
+  print=Btn(right,"Print",20,350,248,52,delegate{StartJob(false);},true);
+  print.Enabled=false;
+  // WinForms otherwise substitutes gray text on disabled buttons.
+  print.Paint+=delegate(object sender,PaintEventArgs e){
+   if(print.Enabled)return;
+   e.Graphics.Clear(Color.FromArgb(84,108,138));
+   TextRenderer.DrawText(e.Graphics,print.Text,print.Font,print.ClientRectangle,Color.White,
+    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+  };
   info=Txt(this,"",24,513,866,46,10,navy);
   Light("Not checked",muted);
   KeyPreview=true;KeyDown+=delegate(object s,KeyEventArgs e){if(e.Control&&(e.KeyCode==Keys.V||e.KeyCode==Keys.O)){e.SuppressKeyPress=true;if(e.KeyCode==Keys.V)Paste(s,e);else Browse(s,e);}};
@@ -906,8 +913,10 @@ class Sticker : Form {
      ui.checkPrinter=delegate{checks.Add(ui.LinkName());};
     }
     ui.Show();if(searches!=0)throw new Exception("Search on startup");ui.SelectConnection(ui.wifi);ui.address.Text=args[0]=="--layout"?"":Discover(null);ui.Refresh();
-    ui.count.Value=12;
-    if(ui.print.Text!="Print 12 stickers")throw new Exception("Copies");
+    foreach(int copies in new[]{1,12,99}){
+     ui.count.Value=copies;
+     if(ui.print.Text!="Print"||ui.print.ForeColor!=Color.White||ui.count.Value!=copies)throw new Exception("Print button");
+    }
     for(int i=0;i<3;i++){ui.Style(i);Zpl(ui.label);}
     ui.rotate.PerformClick();ui.size.Value=65;ui.Choose(args[1]);ui.count.Value=3;
     string result="Layout passed";

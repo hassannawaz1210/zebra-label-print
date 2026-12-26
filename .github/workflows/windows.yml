@@ -1,0 +1,33 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test the Windows interface
+        shell: powershell
+        run: |
+          ./windows/build.ps1
+          Set-Location "$env:GITHUB_WORKSPACE/windows"
+          Start-Process .\ZebraLabelPrint.exe -ArgumentList '--layout ../android/res/drawable-nodpi/printer.png preview' -Wait
+          $result = Get-Content preview.txt -Raw
+          Write-Output $result
+          if ($result -notlike 'Layout passed*') { throw "Layout test failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: |
+            windows/ZebraLabelPrint.exe
+            windows/preview.png
+          if-no-files-found: error
+          retention-days: 5
