@@ -35,6 +35,35 @@ public class PrinterTest {
     p.identify();p.ready(!small,false);throw new AssertionError();
    }catch(IOException expected){verify(expected.getMessage().contains("roll"));}
   }
-  System.out.println("Both roll sizes, readiness, mismatch and ZPL tests passed");
+  // The wide stock on a ZQ610 Plus can report 235 dots even after calibration.
+  String report="\002000,0,0,0235,000,0\003\0020,0,0,0\003\0020\003\r\n\"bar\"\r\n\"42\"\r\n";
+  for(String outcome:new String[]{"success","mismatch","lost reply"}){
+   boolean mismatch=outcome.equals("mismatch");
+   String input=mismatch?report.replace("0235","0199"):report;
+   if(outcome.equals("success"))input+="\"43\"";
+   ByteArrayOutputStream output=new ByteArrayOutputStream();
+   try(Printer p=new Printer(output,new ByteArrayInputStream(input.getBytes(US_ASCII)),output)){
+    p.print("^XA^FO10,10^FDTEST^FS^XZ",false);
+    verify(outcome.equals("success"));
+   }catch(Printer.PaperIssue e){
+    verify(mismatch);
+    String message=Printer.printError(e,0,1);
+    verify(message.startsWith("Nothing sent.")&&!message.contains("0 of 1"));
+    verify(Printer.printError(e,2,4).startsWith("Printed 2 of 4."));
+   }catch(Printer.PrintUncertain e){
+    verify(outcome.equals("lost reply"));
+    String message=Printer.printError(e,0,1);
+    verify(!message.contains("Nothing sent")&&message.contains("whether the sticker printed"));
+   }
+   String sent=output.toString("US-ASCII");
+   verify(!sent.contains("~JC")&&sent.contains("^XA")==!mismatch);
+   verify(sent.indexOf("^XA")==sent.lastIndexOf("^XA"));
+  }
+  for(int length:new int[]{214,226,235,238})Printer.checkSpacing(false,length);
+  for(int length:new int[]{193,199,205})Printer.checkSpacing(true,length);
+  for(int length:new int[]{0,199,213,239}){
+   try{Printer.checkSpacing(false,length);throw new AssertionError();}catch(Printer.PaperIssue expected){}
+  }
+  System.out.println("235-dot print, preflight, lost reply, both roll sizes, readiness, mismatch and ZPL tests passed");
  }
 }

@@ -68,7 +68,22 @@ final class Printer implements Closeable {
   check(v.equals(get(k)),"Could not apply printer settings.");
  }
  void identify()throws IOException{check("ZQ610 Plus".equals(get("device.product_name")),"Choose a ZQ610 Plus.");}
- int expected;
+ // Use the same spacing limits for calibration, status and printing.
+ static void checkSpacing(boolean small,int length)throws PaperIssue{
+  if(Math.abs(length-(small?199:226))>(small?6:12))
+   throw new PaperIssue("Check the roll, then tap Settings → Calibrate selected roll.");
+ }
+ static final class PrintUncertain extends IOException{
+  PrintUncertain(Exception cause){super("Check whether the sticker printed before trying again.",cause);}
+ }
+ static String printError(Exception error,int done,int total){
+  String reason=error instanceof PaperIssue||error.getClass()==IOException.class
+    ?error.getMessage():"Check the printer connection.";
+  if(done==total)return total==1?"Sticker printed.":"Printed "+total+" stickers.";
+  String prefix=done>0?"Printed "+done+" of "+total+". ":"";
+  if(error instanceof PrintUncertain)return prefix+error.getMessage();
+  return (done==0?"Nothing sent. ":prefix)+reason;
+ }
  static final class PaperIssue extends IOException{PaperIssue(String s){super(s);}}
  static void requirePaper(boolean ok,String message)throws IOException{if(!ok)throw new PaperIssue(message);}
  int ready(boolean small,boolean calibrating)throws IOException{
@@ -81,33 +96,36 @@ final class Printer implements Closeable {
    requirePaper(a[1].equals("0")&&a[2].equals("0"),"Check paper and resume the printer.");
    String sensor=get("media.sense_mode");
    requirePaper(sensor.equals(small?"gap":"bar"),"Select the matching roll. The printer is set for "+(sensor.equals("bar")?"Full stripe.":"Edge marks."));
-   requirePaper(Math.abs(length-(expected==0?(small?199:226):expected))<=5,"Sticker spacing differs. Check the roll before calibrating.");
+   checkSpacing(small,length);
   }
   return length;
  }
- int calibrate(boolean small)throws Exception{
+ void calibrate(boolean small)throws Exception{
   ready(small,true);
   set("ezpl.label_length_max",small?"2":"3");
   set("media.type","label");set("media.sense_mode",small?"gap":"bar");
   send("~JC");Thread.sleep(7000);
-  int measured=ready(small,true);
-  requirePaper(Math.abs(measured-(small?199:226))<=(small?6:12),"Spacing doesn’t match this roll. Check the roll selection.");
-  expected=measured;
   ready(small,false);
   requirePaper("label".equals(get("media.type")),"Check the roll.");
-  send("^XA^JUS^XZ");return measured;
+  send("^XA^JUS^XZ");
  }
  void print(String zpl,boolean small)throws Exception{
   ready(small,false);
   int count=Integer.parseInt(get("odometer.total_label_count"));
-  send(zpl);
-  for(int n=0;n<8;n++){
-   Thread.sleep(850);
-   int after=Integer.parseInt(get("odometer.total_label_count"));
-   if(after==count+1)return;
-   check(count==after,"Unexpected feed. Check the stickers.");
+  // After a write begins the link can fail even if the printer received the job.
+  try{
+   send(zpl);
+   for(int n=0;n<8;n++){
+    Thread.sleep(850);
+    int after=Integer.parseInt(get("odometer.total_label_count"));
+    if(after==count+1)return;
+    if(after!=count)break;
+   }
+   throw new IOException("Unexpected printer count");
+  }catch(Exception e){
+   if(e instanceof InterruptedException)Thread.currentThread().interrupt();
+   throw new PrintUncertain(e);
   }
-  throw new IOException("Print unconfirmed. Check the stickers before retrying.");
  }
  static String format(int[] pixels,int width,int height)throws IOException{
   int stride=(width+7)/8,total=0;byte[] data=new byte[stride*height];

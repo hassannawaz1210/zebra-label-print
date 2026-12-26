@@ -522,10 +522,9 @@ public class Main extends Activity {
     main.postDelayed(timeout,20000);
     try{
      p.identify();
-     p.expected=prefs.getInt(marks?"gapPitch":"barPitch",marks?199:226);
      main.post(()->showLink(OK));
      prefs.edit().putBoolean("wifi",wireless).putString(wireless?"ip":"bt",wireless?host:mac).apply();
-     if(task.equals("Calibrate")){message("Calibrating…",WORKING);int pitch=p.calibrate(marks);prefs.edit().putInt(marks?"gapPitch":"barPitch",pitch).apply();message("Roll calibrated",OK);}
+     if(task.equals("Calibrate")){message("Calibrating…",WORKING);p.calibrate(marks);message("Roll calibrated",OK);}
      else if(task.equals("Retract")){p.ready(marks,true);p.send("! U1 REVERSE 24");message("Check the paper edge.");}
      else if(task.equals("Feed")){p.ready(marks,false);p.send("~PH");message("Check that one sticker moved.");}
      else if(printing){
@@ -533,15 +532,15 @@ public class Main extends Activity {
       art.getPixels(pixels,0,w,0,0,w,h);String zpl=Printer.format(pixels,w,h);
       while(done<total&&!stop){
        main.removeCallbacks(timeout);main.postDelayed(timeout,20000);
-       message("Printing "+(done+1)+" of "+total+"…",WORKING);p.print(zpl,marks);done++;
+       message(total==1?"Printing…":"Printing "+(done+1)+" of "+total+"…",WORKING);p.print(zpl,marks);done++;
       }
-      message(done<total?"Stopped. Printed "+done+" of "+total+".":"Printed "+done+" of "+total,done<total?INFO:OK);
+      message(done<total?"Stopped. Printed "+done+" of "+total+".":total==1?"Sticker printed.":"Printed "+done+" stickers.",done<total?INFO:OK);
      }else{p.ready(marks,false);message("Printer ready",OK);}
     }finally{main.removeCallbacks(timeout);}
    }catch(Exception e){
     if(!(e instanceof Printer.PaperIssue))main.post(()->showLink(PROBLEM));
-    message((printing?"Confirmed "+done+" of "+total+". Check stickers before retrying. ":"")
-     +(e instanceof Printer.PaperIssue||e.getClass()==IOException.class?e.getMessage():"Check the printer connection."),PROBLEM);
+    String reason=e instanceof Printer.PaperIssue||e.getClass()==IOException.class?e.getMessage():"Check the printer connection.";
+    message(printing?Printer.printError(e,done,total):reason,PROBLEM);
    }finally{main.post(()->{busy=false;batch=false;refresh();});}
   }).start();
  }
