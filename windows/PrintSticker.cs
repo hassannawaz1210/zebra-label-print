@@ -9,9 +9,20 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using System.Threading.Tasks;
 public static class Device {
+ static readonly string Local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PrintSticker","printer.txt");
+ public static bool Configured{get{try{Read();return true;}catch{return false;}}}
+ public static void Save(string[] a){
+  if(!System.Text.RegularExpressions.Regex.IsMatch(a[0],"^[a-zA-Z0-9_-]{3,64}$"))throw new IOException();
+  for(int i=1;i<3;i++){
+   string v=a[i].Replace("-","").Replace(":","").ToUpperInvariant();
+   if(!System.Text.RegularExpressions.Regex.IsMatch(v,"^[A-F0-9]{12}$"))throw new IOException();
+   a[i]=v.Substring(0,2)+":"+v.Substring(2,2)+":"+v.Substring(4,2)+":"+v.Substring(6,2)+":"+v.Substring(8,2)+":"+v.Substring(10);
+  }
+  Directory.CreateDirectory(Path.GetDirectoryName(Local));File.WriteAllLines(Local,a);
+ }
  static string[] Read(){
   string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"PrintSticker","zebra.txt");
-  string[] a=File.ReadAllLines(path);
+  string[] a=File.ReadAllLines(File.Exists(Local)?Local:path);
   if(a.Length!=3||!System.Text.RegularExpressions.Regex.IsMatch(a[1],"^[0-9A-Fa-f:-]{17}$"))throw new IOException("Check printer settings.");
   return a;
  }
@@ -25,7 +36,7 @@ public class ZebraAddress : System.Net.EndPoint {
  public override System.Net.EndPoint Create(System.Net.SocketAddress a){return this;}
  public static System.Net.Sockets.Socket Open(){var s=new System.Net.Sockets.Socket((System.Net.Sockets.AddressFamily)32,System.Net.Sockets.SocketType.Stream,(System.Net.Sockets.ProtocolType)3);try{s.Connect(new ZebraAddress());s.ReceiveTimeout=5000;s.SendTimeout=8000;return s;}catch{s.Dispose();throw;}}
 }
-class Sticker : Form {
+partial class Sticker : Form {
 
  class Roll {
   public string name,sensor;
@@ -168,7 +179,7 @@ class Sticker : Form {
  }
  void ApplyRoll(int i,Roll r){
   rolls[i]=r;current=i;dimension.Text=r.Describe();DrawRolls();
-  loading=true;size.Value=100;loading=false;RefreshImage();canvas.Invalidate();Light("Not checked",muted);
+  loading=true;size.Value=100;loading=false;RefreshImage();ResetHistory();canvas.Invalidate();Light("Not checked",muted);
  }
  void SelectRoll(int i){
   if(busy)return;
@@ -232,7 +243,7 @@ class Sticker : Form {
     if(!LocalAddress(value)){note.Text="Enter a printer IP on this network.";return;}
     SelectConnection(wifi);address.Text=value;Light("Not checked",muted);SaveConnection();f.Close();
    },true);
-   Txt(network,"Forgetting the address leaves the printer on Wi-Fi.",24,283,510,28,9,muted);
+   Btn(network,"Set up printer via USB",24,286,260,40,delegate{if(panel.Enabled){f.Close();BeginInvoke(new Action(Setup));}});
    Txt(roll,"Roll",24,0,245,24,10,navy,true);
    Txt(roll,"Detect stickers by",290,0,242,24,10,navy,true);
    var pick=Put(roll,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},24,29,250,32);
@@ -276,13 +287,13 @@ class Sticker : Form {
     if(!editing)r=Active;
     if(action!="Read settings"&&action!="Retract"){
      if(r.name.Length==0||r.w<96||r.h<80||(editing&&sense.SelectedIndex<0)){note.Text="Enter a name, sensor and size (at least 12 × 10 mm).";return;}
-     if(action!="Calibrate"&&r.pitch==0){note.Text="Calibrate this new size or sensor before using it.";return;}
+     if(action!="Calibrate"&&action!="Save roll"&&r.pitch==0){note.Text="Calibrate this new size or sensor before using it.";return;}
     }
     string prompt=action=="Calibrate"?ConfirmRoll(r):action=="Retract"?"Pull back "+back.Value+" mm? Leave enough paper outside the lid.":action=="Test print"?"Print one alignment test using these settings?":"";
     if(prompt!=""&&MessageBox.Show(f,prompt,action,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
     working=true;ip.Enabled=manual.Enabled=clear.Enabled=panel.Enabled=false;
     try{
-     string result="Roll saved. Close this window to print.";
+     string result=r.pitch==0?"Roll saved. Calibrate once you load it.":"Roll saved.";
      if(action!="Save roll"){
       note.Text=action+"…";int distance=(int)Math.Round(back.Value*8);
       string host=(connection==wifi)?address.Text.Trim():(connection==usb)?UsbHost:null;
@@ -367,6 +378,7 @@ class Sticker : Form {
  Label indicator;
  string LinkName(){return (connection==wifi)?"Wi-Fi":(connection==usb)?"USB":"Bluetooth";}
  void Light(string state,Color color){
+  if(test!=null)test.Text=(color==muted||color==Color.Firebrick||charge=="")?"Check printer":"Check   ▰ "+charge;
   if(indicator==null)return;
   indicator.Text=color==muted?"":color==Color.Firebrick?"!":"✓";
   tips.SetToolTip(indicator,LinkName()+" • "+state);
@@ -585,7 +597,7 @@ class Sticker : Form {
   }
   throw new Attention("Windows could not list USB printers. Reconnect the cable.");
  }
- static Stream OpenUsb(){
+ static Stream OpenUsb(bool setup=false){
   string error="Plug the Zebra into this PC with a USB data cable and switch it on.";
   foreach(string path in UsbPaths()){
    if(path.IndexOf("#VID_0A5F&",StringComparison.OrdinalIgnoreCase)<0)continue;
@@ -595,7 +607,7 @@ class Sticker : Form {
    FileStream stream=null;
    try{
     stream=new FileStream(handle,FileAccess.ReadWrite,1,true);
-    if(String.Equals(Get(stream,"device.unique_id"),Device.Serial,StringComparison.OrdinalIgnoreCase))return stream;
+    if(setup?Get(stream,"device.product_name")=="ZQ610 Plus":String.Equals(Get(stream,"device.unique_id"),Device.Serial,StringComparison.OrdinalIgnoreCase))return stream;
     error="Another Zebra is plugged in. Connect your ZQ610 Plus.";
    }catch(IOException){error="USB printer did not respond. Check the cable and try again.";}
    catch(Exception){handle.Dispose();throw;}
@@ -669,6 +681,9 @@ class Sticker : Form {
  string Run(string job,int copies,Func<bool> stop,Action<int> progress,string host=null){
   using(var s=Connect(host)){
    if(Get(s,"device.product_name")!="ZQ610 Plus")throw new Attention("Check the printer model.");
+   int percent;
+   charge=int.TryParse(Get(s,"power.relative_state_of_charge"),out percent)&&percent>=0&&percent<=100?percent+"%":"";
+   if(Active.pitch==0)throw new Attention("Calibrate this roll before printing.");
    Sensor(s,Active);Ready(s,Active.pitch);
    if(job==null)return "Printer is ready.";
    long before=long.Parse(Get(s,"odometer.total_label_count"));
@@ -684,7 +699,7 @@ class Sticker : Form {
      Ready(s,Active.pitch);
     }
     return "Printed "+done+" of "+copies+".";
-   }catch(Exception){throw new Attention("Confirmed "+done+" of "+copies+". Check the stickers before retrying.");}
+   }catch(Exception){throw new Attention("Printing interrupted. Count the stickers before trying again.");}
   }
  }
  static string Zpl(Bitmap map){
@@ -713,7 +728,9 @@ class Sticker : Form {
     if(x>0)error[n+W-1]+=3*e;
     error[n+W]+=5*e;
    }
-   map.SetPixel(x,y,value<(mode==2?128:threshold)?Color.Black:Color.White);
+   bool black=value<(mode==2?128:threshold);
+   if(inverted&&x>=(W-w)/2+Active.x&&x<(W-w)/2+Active.x+w&&y>=(H-h)/2+Active.y&&y<(H-h)/2+Active.y+h)black=!black;
+   map.SetPixel(x,y,black?Color.Black:Color.White);
   }
   return map;
  }
@@ -771,13 +788,13 @@ class Sticker : Form {
  void RefreshImage(){
   level.Text=tone.Value.ToString();percent.Text=size.Value+"%";
   if(loading||source==null)return;
-  var old=label;label=Fit(source,style,tone.Value,size.Value);canvas.Invalidate();if(old!=null)old.Dispose();
+  Record();var old=label;label=Fit(source,style,tone.Value,size.Value);canvas.Invalidate();if(old!=null)old.Dispose();
   Status("");print.Enabled=true;
  }
  void SetImage(Bitmap im,string title){
-  if(source!=null)source.Dispose();source=im;loading=true;
+  turns=0;inverted=false;last=null;if(source!=null)source.Dispose();source=im;loading=true;
   fileName.Text=title;Style(Transparent(im)?1:0);size.Value=100;tone.Value=155;count.Value=1;
-  loading=false;rotate.Enabled=true;RefreshImage();
+  loading=false;rotate.Enabled=true;RefreshImage();ResetHistory();
  }
  void Choose(string path){
   if(busy)return;
@@ -794,11 +811,18 @@ class Sticker : Form {
    using(var im=Clipboard.GetImage()){if(im==null){Status("Copy an image first.",true);return;}SetImage(new Bitmap(im),"Clipboard image");}}
   catch(Exception){Status("Clipboard unavailable. Try again.",true);}
  }
- async void StartJob(bool check){
+ async void StartJob(bool check,bool remaining=false){
   if(busy){stopping=true;print.Enabled=false;print.Text="Stopping…";return;}
   if(!check&&label==null)return;
   int n=(int)count.Value;
-  if(!check&&n>=10&&MessageBox.Show("Print "+n+" copies of this image?","Confirm batch",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+  if(!Device.Configured){Setup();return;}
+  if(!check&&!remaining&&!Barcode(false))return;
+  int rest=0;bool printed=false;
+  if(!check&&!remaining&&n>1){
+   var choice=MessageBox.Show(this,"Print one sticker to check first?\n\nYes — print one and pause.\nNo — print all "+n+" now.","Print "+n+" stickers",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+   if(choice==DialogResult.Cancel)return;
+   if(choice==DialogResult.Yes){rest=n-1;n=1;}
+  }
   wifi.Enabled=usb.Enabled=bluetooth.Enabled=address.Enabled=false;
   busy=true;stopping=false;gear.Enabled=actions.Enabled=settings.Enabled=test.Enabled=canvas.Enabled=false;
   print.Enabled=!check;print.Text=check?"Checking…":"Stop batch";Light("Checking…",muted);Status("Checking the printer…");
@@ -810,9 +834,12 @@ class Sticker : Form {
    }
    string host=(connection==wifi)?address.Text.Trim():(connection==usb)?UsbHost:null;
    var result=await Task.Run(()=>Run(job,n,()=>stopping,done=>BeginInvoke(new Action(()=>{Light("Connected",Color.SeaGreen);Status("Printing… "+done+" of "+n+" complete");})),host));
-   Success();Status(check?"":result);SaveConnection();
+   Success();Status(check?"":result);SaveConnection();printed=result.StartsWith("Printed ");
   }catch(Exception ex){Failure(ex,check);}
-  finally{wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;address.Enabled=(connection==wifi);busy=false;gear.Enabled=actions.Enabled=settings.Enabled=test.Enabled=canvas.Enabled=true;print.Enabled=label!=null;print.Text="Print";}
+  finally{wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;address.Enabled=(connection==wifi);busy=false;gear.Enabled=actions.Enabled=settings.Enabled=test.Enabled=canvas.Enabled=true;print.Enabled=label!=null;print.Text="Print";if(!check)count.Value=1;}
+  if(printed&&rest>0&&MessageBox.Show(this,"Does the sticker look right? Print the remaining "+rest+"?","Check first sticker",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
+   count.Value=rest;StartJob(false,true);
+  }
  }
  void Slider(TrackBar t,int min,int max,int start,int top){
   t.AutoSize=false;t.Minimum=min;t.Maximum=max;t.Value=start;t.TickStyle=TickStyle.None;t.BackColor=Color.White;Put(edits,t,15,top,262,31);t.ValueChanged+=delegate{RefreshImage();};
@@ -861,8 +888,9 @@ class Sticker : Form {
   actions=Put(left,new Panel(),18,378,532,40);
   open=Btn(actions,"Open image",0,0,130,36,Browse);
   Btn(actions,"Paste",140,0,96,36,Paste);
-  rotate=Btn(actions,"Rotate 90°",246,0,120,36,delegate{source.RotateFlip(RotateFlipType.Rotate90FlipNone);RefreshImage();});rotate.Enabled=false;
-  Btn(actions,"Save preview",376,0,156,36,delegate{if(label==null){Status("Choose an image first.");return;}using(var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName="Sticker.png"})if(dlg.ShowDialog()==DialogResult.OK)try{label.Save(dlg.FileName,System.Drawing.Imaging.ImageFormat.Png);Status("Preview saved.");}catch(Exception ex){Status(ex.Message,true);}});
+  rotate=Btn(actions,"Rotate 90°",246,0,120,36,delegate{turns=(turns+1)%4;source.RotateFlip(RotateFlipType.Rotate90FlipNone);RefreshImage();});rotate.Enabled=false;
+  Btn(actions,"Saved",368,0,78,36,delegate{LibraryDialog();});
+  Btn(actions,"Export",452,0,80,36,delegate{if(label==null){Status("Choose an image first.");return;}using(var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName="Sticker.png"})if(dlg.ShowDialog()==DialogResult.OK)try{label.Save(dlg.FileName,System.Drawing.Imaging.ImageFormat.Png);Status("Preview saved.");}catch(Exception ex){Status(ex.Message,true);}});
   var right=Put(this,new Panel{BackColor=Color.White},604,86,288,424);
   settings=Put(right,new Panel(),0,0,288,344);
   choices=Put(settings,new Panel(),0,0,288,242);DrawRolls();
@@ -870,7 +898,9 @@ class Sticker : Form {
   var adjust=Btn(left,"Adjust",425,9,124,34,null);
   adjust.Click+=delegate{if(busy)return;edits.Visible=!edits.Visible;choices.Visible=!edits.Visible;adjust.Text=edits.Visible?"Done":"Adjust";};
   dimension.SetBounds(235,6,180,42);fileName.Width=215;
-  Txt(edits,"Adjust image",20,6,230,40,13,navy,true);
+  undo=Btn(edits,"Undo",16,5,74,36,delegate{Travel(false);});
+  redo=Btn(edits,"Redo",96,5,74,36,delegate{Travel(true);});
+  invert=Btn(edits,"Invert",176,5,96,36,delegate{inverted=!inverted;RefreshImage();});HistoryButtons();
   Txt(edits,"Image style",20,49,234,22,10,muted);
   styles[0]=Btn(edits,"B && W",20,74,74,32,delegate{Style(0);});
   styles[1]=Btn(edits,"Solid",98,74,78,32,delegate{Style(1);});
@@ -902,6 +932,11 @@ class Sticker : Form {
  }
 
  [STAThread]static void Main(string[] args){
+  AppDomain.CurrentDomain.AssemblyResolve+=delegate(object sender,ResolveEventArgs e){
+   if(new System.Reflection.AssemblyName(e.Name).Name!="zxing")return null;
+   using(var stream=typeof(Sticker).Assembly.GetManifestResourceStream("zxing.dll"))
+   using(var bytes=new MemoryStream()){stream.CopyTo(bytes);return System.Reflection.Assembly.Load(bytes.ToArray());}
+  };
   Application.EnableVisualStyles();
   if(args.Length==2&&args[0]=="--usb-check"){try{using(var link=OpenUsb())File.WriteAllText(args[1],Get(link,"device.product_name"));}catch(Exception ex){File.WriteAllText(args[1],ex.Message);}return;}
   if(args.Length==3&&(args[0]=="--check"||args[0]=="--layout")){
@@ -918,6 +953,11 @@ class Sticker : Form {
      if(ui.print.Text!="Print"||ui.print.ForeColor!=Color.White||ui.count.Value!=copies)throw new Exception("Print button");
     }
     for(int i=0;i<3;i++){ui.Style(i);Zpl(ui.label);}
+    ui.Barcode(true);
+    int before=ui.label.GetPixel(192,101).R;ui.inverted=true;ui.RefreshImage();
+    if(ui.label.GetPixel(192,101).R==before||ui.label.GetPixel(0,0).R!=255)throw new Exception("Invert");
+    ui.Travel(false);if(ui.inverted)throw new Exception("Undo");
+    ui.Travel(true);if(!ui.inverted)throw new Exception("Redo");ui.Travel(false);
     ui.rotate.PerformClick();ui.size.Value=65;ui.Choose(args[1]);ui.count.Value=3;
     string result="Layout passed";
     if(args[0]=="--layout"){
@@ -942,7 +982,7 @@ class Sticker : Form {
    catch(Exception ex){File.WriteAllText(args[2]+".txt",ex.ToString());}return;
   }
   using(var ui=new Sticker(args.Length==0?null:args[0])){
-   ui.Shown+=delegate{Updates.Start();};
+   ui.Shown+=delegate{Updates.Start();if(!Device.Configured)ui.Setup();};
    Application.Run(ui);
    Updates.InstallOnExit();
   }
