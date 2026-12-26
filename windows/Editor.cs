@@ -9,14 +9,33 @@ partial class Sticker {
  bool inverted;
  int turns;
  string charge="";
- Button undo,redo,invert;
+ Button undo,redo,invert,checkBarcode;
  readonly Stack<int[]> past=new Stack<int[]>(),future=new Stack<int[]>();
  int[] last;
- int[] Snapshot(){return new[]{style,size.Value,tone.Value,turns,inverted?1:0};}
+ int[] Snapshot(){return new[]{style,size.Value,tone.Value,turns,inverted?1:0,moveX,moveY};}
  void HistoryButtons(){
   if(undo==null)return;
   undo.Enabled=past.Count>0;redo.Enabled=future.Count>0;
-  invert.Enabled=source!=null;invert.Text=inverted?"✓ Invert":"Invert";
+  invert.Enabled=checkBarcode.Enabled=source!=null;
+  invert.AccessibleName=inverted?"Invert, on":"Invert, off";
+  Highlight(invert,inverted);
+ }
+ static void Highlight(Button button,bool on){
+  button.BackColor=on?blue:pale;button.ForeColor=on?Color.White:navy;
+  button.FlatAppearance.MouseOverBackColor=on?Color.FromArgb(9,78,170):Color.FromArgb(211,226,246);
+ }
+ // Yes = primary action, No = second action. Escape and the close button never start printing.
+ DialogResult ChoosePrint(string title,string message,string primary,string second,bool canCancel){
+  using(var f=new Form{Text=title,ClientSize=new Size(440,164),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,Font=Font,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false}){
+   Txt(f,message,20,16,400,64,11,navy);
+   var yes=Btn(f,primary,20,100,190,42,null,true);yes.DialogResult=DialogResult.Yes;
+   var no=Btn(f,second,218,100,canCancel?116:202,42,null);no.DialogResult=DialogResult.No;
+   if(canCancel){
+    var cancel=Btn(f,"Cancel",342,100,78,42,null);cancel.DialogResult=DialogResult.Cancel;
+    f.CancelButton=cancel;f.ActiveControl=yes;
+   }else{f.CancelButton=no;f.ActiveControl=no;}
+   return f.ShowDialog(this);
+  }
  }
  void ResetHistory(){past.Clear();future.Clear();last=Snapshot();HistoryButtons();}
  void Record(){
@@ -29,7 +48,7 @@ partial class Sticker {
   loading=true;
   int diff=(values[3]-turns+4)%4;
   if(diff!=0)source.RotateFlip((RotateFlipType)diff);
-  turns=values[3];inverted=values[4]!=0;Style(values[0]);size.Value=values[1];tone.Value=values[2];
+  moveX=values[5];moveY=values[6];turns=values[3];inverted=values[4]!=0;Style(values[0]);size.Value=values[1];tone.Value=values[2];
   last=values;loading=false;RefreshImage();
  }
  void Travel(bool forward){
@@ -43,18 +62,14 @@ partial class Sticker {
   var code=reader.Decode(b);
   return code==null?null:code.BarcodeFormat+" "+code.Text;
  }
- bool Barcode(bool manual){
-  if(label==null){Status("Open a label first.");return false;}
-  string original=null,result=null;
-  try{original=Decode(source);result=Decode(label);}
-  catch(Exception){Status("Barcode check unavailable. Check a test sticker.",true);return !manual;}
-  if(result!=null&&(original==null||result==original)){
-   Status("Barcode readable in preview. Test the printed sticker with a scanner.");return true;
-  }
-  if(!manual&&original==null)return true;
-  const string msg="Could not verify the barcode in this preview. Try enlarging it or adjusting darkness.";
-  if(manual){Status(msg,true);return false;}
-  return MessageBox.Show(this,msg+" Print anyway?","Check barcode",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+ void Barcode(){
+  if(label==null){Status("Open a label first.");return;}
+  try{
+   string original=Decode(source),result=Decode(label);
+   if(result!=null&&(original==null||original==result))
+    Status("Barcode readable in preview. Scan a test sticker to confirm.");
+   else Status("Could not verify the barcode. Try enlarging it or adjusting darkness.",true);
+  }catch(Exception){Status("Barcode check unavailable. Check a test sticker.",true);}
  }
  string Library{get{return Path.Combine(Path.GetDirectoryName(config),"Labels");}}
  void SaveLabel(){
@@ -63,13 +78,13 @@ partial class Sticker {
   string path=Path.Combine(Library,DateTime.UtcNow.Ticks.ToString());
   source.Save(path+".png",System.Drawing.Imaging.ImageFormat.Png);
   label.Save(path+".thumb",System.Drawing.Imaging.ImageFormat.Png);
-  File.WriteAllLines(path+".txt",new[]{fileName.Text,current.ToString(),W.ToString(),H.ToString(),Active.sensor,style.ToString(),size.Value.ToString(),tone.Value.ToString(),inverted.ToString()});
+  File.WriteAllLines(path+".txt",new[]{fileName.Text,current.ToString(),W.ToString(),H.ToString(),Active.sensor,style.ToString(),size.Value.ToString(),tone.Value.ToString(),inverted.ToString(),moveX.ToString(),moveY.ToString()});
  }
  void LibraryDialog(){
   if(busy)return;
   try{using(var f=new Form{Text="Saved labels",ClientSize=new Size(490,410),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
-   Btn(f,"Save current label",14,12,218,40,delegate{try{SaveLabel();f.Close();Status("Label saved on this PC.");}catch(Exception){MessageBox.Show(f,"Could not save this label.");}},true).Enabled=source!=null;
-   Btn(f,"Check barcode",246,12,226,40,delegate{f.Close();Barcode(true);}).Enabled=source!=null;
+   Btn(f,"Save current label",12,12,190,40,delegate{try{SaveLabel();f.Close();Status("Label saved on this PC.");}catch(Exception){MessageBox.Show(f,"Could not save this label.");}},source!=null).Enabled=source!=null;
+   Txt(f,source==null?"Open an image to save it here.":"Click a saved label to reopen it.",216,12,258,40,10,muted);
    var list=Put(f,new Panel{AutoScroll=true},12,64,466,332);
    string[] files=Directory.Exists(Library)?Directory.GetFiles(Library,"*.txt"):new string[0];
    Array.Sort(files);Array.Reverse(files);
@@ -84,17 +99,18 @@ partial class Sticker {
       var pic=Put(list,new PictureBox{Image=new Bitmap(thumb),SizeMode=PictureBoxSizeMode.Zoom},0,y,98,60);
       pic.Disposed+=delegate{pic.Image.Dispose();};
      }
-     Btn(list,title,105,y,252,60,delegate{
+     var reopen=Btn(list,title,105,y,252,60,delegate{
       try{
        Roll roll=rolls[index];
        if(roll.w.ToString()!=a[2]||roll.h.ToString()!=a[3]||roll.sensor!=a[4]){MessageBox.Show(f,"Restore this roll in Roll setup first.");return;}
        using(var image=new Bitmap(path+".png")){
         StoreRoll(index,roll);SetImage(new Bitmap(image),a[0]);
        }
-       Restore(new[]{int.Parse(a[5]),int.Parse(a[6]),int.Parse(a[7]),0,bool.Parse(a[8])?1:0});
+       Restore(new[]{int.Parse(a[5]),int.Parse(a[6]),int.Parse(a[7]),0,bool.Parse(a[8])?1:0,a.Length>10?int.Parse(a[9]):0,a.Length>10?int.Parse(a[10]):0});
        ResetHistory();f.Close();Status("Loaded "+roll.name+". Check the roll before printing.");
       }catch(Exception){MessageBox.Show(f,"Could not open this label.");}
      });
+     reopen.TextAlign=ContentAlignment.MiddleLeft;reopen.UseMnemonic=false;reopen.AutoEllipsis=true;
      Btn(list,"Delete",364,y,76,60,delegate{
       if(MessageBox.Show(f,"Delete this saved label?","Saved labels",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
       try{File.Delete(file);File.Delete(path+".png");File.Delete(path+".thumb");f.Close();}catch(IOException){MessageBox.Show(f,"Could not delete label.");}

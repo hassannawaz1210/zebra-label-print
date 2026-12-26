@@ -157,7 +157,19 @@ partial class Sticker : Form {
     using(var ink=new SolidBrush(Color.FromArgb(27,30,35))){
      g.FillRectangle(Brushes.LightSteelBlue,x+2,13,w,82);
      g.FillRectangle(backing,x,11,w,82);
-     for(int k=0;k<3;k++){
+     if(i==2){
+      var clip=g.Save();g.SetClip(new Rectangle(x,11,w,82));
+      int faceW=Math.Max(4,Math.Min(w-6,60*r.w/r.h)),faceH=Math.Max(4,faceW*r.h/r.w);
+      int x0=x+(w-faceW)/2;
+      using(var panelBrush=new SolidBrush(b.BackColor))g.FillRectangle(panelBrush,x,11,w,82);
+      g.FillRectangle(backing,x0-3,11,faceW+6,82);
+      for(int row=-10;row<=10;row++){
+       int y=52-faceH/2+row*(faceH+6);
+       g.FillRectangle(paper,x0,y,faceW,faceH);
+       if(r.sensor=="bar")g.FillRectangle(ink,x0-3,y+faceH+1,faceW+6,4);
+      }
+      g.Restore(clip);
+     }else for(int k=0;k<3;k++){
       int y=12+k*29;
       g.FillRectangle(paper,x+3,y,w-6,22);
       if(k<2){
@@ -179,7 +191,7 @@ partial class Sticker : Form {
  }
  void ApplyRoll(int i,Roll r){
   rolls[i]=r;current=i;dimension.Text=r.Describe();DrawRolls();
-  loading=true;size.Value=100;loading=false;RefreshImage();ResetHistory();canvas.Invalidate();Light("Not checked",muted);
+  moveX=moveY=0;loading=true;size.Value=100;loading=false;RefreshImage();ResetHistory();canvas.Invalidate();Light("Not checked",muted);
  }
  void SelectRoll(int i){
   if(busy)return;
@@ -714,8 +726,9 @@ partial class Sticker : Form {
   int w=Math.Max(1,(int)Math.Round(scale*src.Width)),h=Math.Max(1,(int)Math.Round(scale*src.Height));
   using(var g=Graphics.FromImage(map)){
    g.Clear(Color.Transparent);g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
-   g.DrawImage(src,new Rectangle((W-w)/2+Active.x,(H-h)/2+Active.y,w,h),0,0,src.Width,src.Height,GraphicsUnit.Pixel);
+   g.DrawImage(src,new Rectangle((W-w)/2,(H-h)/2,w,h),0,0,src.Width,src.Height,GraphicsUnit.Pixel);
   }
+  int left=W,top=H,right=0,bottom=0;
   double[] error=new double[W*(H+1)+1];
   for(int y=0;y<H;y++)for(int x=0;x<W;x++){
    Color c=map.GetPixel(x,y);int light=mode==1?0:(299*c.R+587*c.G+114*c.B)/1000;
@@ -729,9 +742,11 @@ partial class Sticker : Form {
     error[n+W]+=5*e;
    }
    bool black=value<(mode==2?128:threshold);
-   if(inverted&&x>=(W-w)/2+Active.x&&x<(W-w)/2+Active.x+w&&y>=(H-h)/2+Active.y&&y<(H-h)/2+Active.y+h)black=!black;
+   if(inverted&&x>=(W-w)/2&&x<(W-w)/2+w&&y>=(H-h)/2&&y<(H-h)/2+h)black=!black;
+   if(black){left=Math.Min(x,left);right=Math.Max(x+1,right);top=Math.Min(y,top);bottom=Math.Max(y+1,bottom);}
    map.SetPixel(x,y,black?Color.Black:Color.White);
   }
+  ink=right>left?Rectangle.FromLTRB(left,top,right,bottom):Rectangle.Empty;
   return map;
  }
  static Bitmap LoadImage(string file){
@@ -775,10 +790,10 @@ partial class Sticker : Form {
  void DrawPreview(object sender,PaintEventArgs e){
   Graphics g=e.Graphics;
   for(int i=12;i<canvas.Width;i+=16)for(int j=12;j<canvas.Height;j+=16)g.FillRectangle(Brushes.LightSteelBlue,i,j,1,1);
-  double ratio=Math.Min(480.0/W,254.0/H);int rw=(int)(ratio*W),rh=(int)(ratio*H);Rectangle rect=new Rectangle((532-rw)/2,(318-rh)/2,rw,rh);
+  Rectangle rect=StickerBox();int rw=rect.Width,rh=rect.Height;
   using(var shadow=new SolidBrush(Color.FromArgb(26,20,48,79)))g.FillRectangle(shadow,rect.X+4,rect.Y+5,rw,rh);
   g.FillRectangle(Brushes.White,rect);g.DrawRectangle(Pens.LightSteelBlue,rect.X-1,rect.Y-1,rw+1,rh+1);
-  if(label!=null){g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;g.DrawImage(label,rect,0,0,W,H,GraphicsUnit.Pixel);}
+  if(label!=null){g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;g.DrawImage(label,rect,0,0,W,H,GraphicsUnit.Pixel);Guides(g,rect);}
   else{
    using(var head=Face(15,true))TextRenderer.DrawText(g,"Drop an image here",head,new Rectangle(26,110,480,44),navy,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
    TextRenderer.DrawText(g,"Click to browse or paste with Ctrl+V",Font,new Rectangle(26,157,480,32),muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
@@ -788,11 +803,16 @@ partial class Sticker : Form {
  void RefreshImage(){
   level.Text=tone.Value.ToString();percent.Text=size.Value+"%";
   if(loading||source==null)return;
-  Record();var old=label;label=Fit(source,style,tone.Value,size.Value);canvas.Invalidate();if(old!=null)old.Dispose();
+  if(centered!=null)centered.Dispose();
+  centered=Fit(source,style,tone.Value,size.Value);
+  if(label==null||label.Width!=W||label.Height!=H){
+   if(label!=null)label.Dispose();label=new Bitmap(W,H);
+  }
+  Place(moveX+Active.x,moveY+Active.y);Record();
   Status("");print.Enabled=true;
  }
  void SetImage(Bitmap im,string title){
-  turns=0;inverted=false;last=null;if(source!=null)source.Dispose();source=im;loading=true;
+  moveX=moveY=0;turns=0;inverted=false;last=null;if(source!=null)source.Dispose();source=im;loading=true;
   fileName.Text=title;Style(Transparent(im)?1:0);size.Value=100;tone.Value=155;count.Value=1;
   loading=false;rotate.Enabled=true;RefreshImage();ResetHistory();
  }
@@ -816,10 +836,9 @@ partial class Sticker : Form {
   if(!check&&label==null)return;
   int n=(int)count.Value;
   if(!Device.Configured){Setup();return;}
-  if(!check&&!remaining&&!Barcode(false))return;
   int rest=0;bool printed=false;
   if(!check&&!remaining&&n>1){
-   var choice=MessageBox.Show(this,"Print one sticker to check first?\n\nYes — print one and pause.\nNo — print all "+n+" now.","Print "+n+" stickers",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+   var choice=ChoosePrint("Print "+n+" stickers","Print one sticker first to check it?\nYou can then print the remaining "+(n-1)+".","Print one first","Print all "+n,true);
    if(choice==DialogResult.Cancel)return;
    if(choice==DialogResult.Yes){rest=n-1;n=1;}
   }
@@ -837,7 +856,7 @@ partial class Sticker : Form {
    Success();Status(check?"":result);SaveConnection();printed=result.StartsWith("Printed ");
   }catch(Exception ex){Failure(ex,check);}
   finally{wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;address.Enabled=(connection==wifi);busy=false;gear.Enabled=actions.Enabled=settings.Enabled=test.Enabled=canvas.Enabled=true;print.Enabled=label!=null;print.Text="Print";if(!check)count.Value=1;}
-  if(printed&&rest>0&&MessageBox.Show(this,"Does the sticker look right? Print the remaining "+rest+"?","Check first sticker",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
+  if(printed&&rest>0&&ChoosePrint("Check first sticker","Does the sticker look right?\nCheck the size and position.","Print remaining "+rest,"Stop here",false)==DialogResult.Yes){
    count.Value=rest;StartJob(false,true);
   }
  }
@@ -884,27 +903,40 @@ partial class Sticker : Form {
   var left=Put(this,new Panel{BackColor=Color.White},20,86,568,424);
   fileName=Txt(left,"Sticker preview",18,4,295,45,11,navy,true);
   dimension=Txt(left,Active.Describe(),315,6,234,42,10,muted);dimension.TextAlign=ContentAlignment.MiddleRight;
-  canvas=Put(left,new Panel{BackColor=pale,Cursor=Cursors.Hand},18,52,532,318);canvas.Paint+=DrawPreview;canvas.Click+=Browse;
+  canvas=Put(left,new PreviewPanel{BackColor=pale,Cursor=Cursors.Hand},18,52,532,318);canvas.Paint+=DrawPreview;EnableMovement();
   actions=Put(left,new Panel(),18,378,532,40);
   open=Btn(actions,"Open image",0,0,130,36,Browse);
-  Btn(actions,"Paste",140,0,96,36,Paste);
-  rotate=Btn(actions,"Rotate 90°",246,0,120,36,delegate{turns=(turns+1)%4;source.RotateFlip(RotateFlipType.Rotate90FlipNone);RefreshImage();});rotate.Enabled=false;
-  Btn(actions,"Saved",368,0,78,36,delegate{LibraryDialog();});
-  Btn(actions,"Export",452,0,80,36,delegate{if(label==null){Status("Choose an image first.");return;}using(var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName="Sticker.png"})if(dlg.ShowDialog()==DialogResult.OK)try{label.Save(dlg.FileName,System.Drawing.Imaging.ImageFormat.Png);Status("Preview saved.");}catch(Exception ex){Status(ex.Message,true);}});
+  open.Width=112;
+  Btn(actions,"Paste",120,0,72,36,Paste);
+  rotate=Btn(actions,"Rotate 90°",332,0,106,36,delegate{turns=(turns+1)%4;source.RotateFlip(RotateFlipType.Rotate90FlipNone);RefreshImage();});rotate.Enabled=false;
+  tips.SetToolTip(Btn(actions,"Saved labels",200,0,112,36,delegate{LibraryDialog();}),"Save this label or reopen an earlier one");
+  Btn(actions,"Export",446,0,86,36,delegate{if(label==null){Status("Choose an image first.");return;}using(var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName="Sticker.png"})if(dlg.ShowDialog()==DialogResult.OK)try{label.Save(dlg.FileName,System.Drawing.Imaging.ImageFormat.Png);Status("Preview saved.");}catch(Exception ex){Status(ex.Message,true);}});
   var right=Put(this,new Panel{BackColor=Color.White},604,86,288,424);
   settings=Put(right,new Panel(),0,0,288,344);
   choices=Put(settings,new Panel(),0,0,288,242);DrawRolls();
   edits=Put(settings,new Panel{Visible=false},0,0,288,242);
-  var adjust=Btn(left,"Adjust",425,9,124,34,null);
-  adjust.Click+=delegate{if(busy)return;edits.Visible=!edits.Visible;choices.Visible=!edits.Visible;adjust.Text=edits.Visible?"Done":"Adjust";};
-  dimension.SetBounds(235,6,180,42);fileName.Width=215;
-  undo=Btn(edits,"Undo",16,5,74,36,delegate{Travel(false);});
-  redo=Btn(edits,"Redo",96,5,74,36,delegate{Travel(true);});
-  invert=Btn(edits,"Invert",176,5,96,36,delegate{inverted=!inverted;RefreshImage();});HistoryButtons();
-  Txt(edits,"Image style",20,49,234,22,10,muted);
-  styles[0]=Btn(edits,"B && W",20,74,74,32,delegate{Style(0);});
-  styles[1]=Btn(edits,"Solid",98,74,78,32,delegate{Style(1);});
-  styles[2]=Btn(edits,"Photo",180,74,88,32,delegate{Style(2);});
+  checkBarcode=Btn(left,"Check barcode",320,9,124,34,delegate{if(!busy)Barcode();});
+  tips.SetToolTip(checkBarcode,"Check whether the barcode in the preview can be read");
+  var adjust=Btn(left,"Adjust",452,9,98,34,null);
+  tips.SetToolTip(adjust,"Change style, darkness and size, or undo changes");
+  adjust.Click+=delegate{
+   if(busy)return;
+   bool editing=!edits.Visible;
+   edits.Visible=editing;choices.Visible=!editing;
+   adjust.Text=editing?"Done":"Adjust";
+   Highlight(adjust,editing);
+  };
+  dimension.SetBounds(204,6,108,42);fileName.Width=182;
+  fileName.TextChanged+=delegate{tips.SetToolTip(fileName,fileName.Text);};
+  Txt(edits,"Adjust image",18,4,120,36,13,navy,true);
+  undo=Btn(edits,"Undo",142,6,60,33,delegate{Travel(false);});
+  redo=Btn(edits,"Redo",208,6,60,33,delegate{Travel(true);});
+  Txt(edits,"Image style",20,47,170,24,10,navy,true);
+  styles[0]=Btn(edits,"B && W",20,74,56,32,delegate{Style(0);});
+  styles[1]=Btn(edits,"Solid",80,74,56,32,delegate{Style(1);});
+  styles[2]=Btn(edits,"Photo",140,74,56,32,delegate{Style(2);});
+  invert=Btn(edits,"Invert",204,74,64,32,delegate{inverted=!inverted;RefreshImage();});
+  tips.SetToolTip(invert,"Swap black and white");HistoryButtons();
 
   Txt(edits,"Darkness",20,114,140,24,10,navy,true);level=Txt(edits,"155",202,114,66,24,10,blue,true);level.TextAlign=ContentAlignment.MiddleRight;
   Txt(edits,"Image size",20,179,140,24,10,navy,true);percent=Txt(edits,"100%",193,179,75,24,10,blue,true);percent.TextAlign=ContentAlignment.MiddleRight;
@@ -954,6 +986,13 @@ partial class Sticker : Form {
     }
     for(int i=0;i<3;i++){ui.Style(i);Zpl(ui.label);}
     Decode(ui.label);
+    string initial=Zpl(ui.label);ui.Place(6,5);ui.Record();
+    if(initial==Zpl(ui.label)||ui.moveX!=6||ui.moveY!=5)throw new Exception("Position");
+    ui.Travel(false);if(Zpl(ui.label)!=initial)throw new Exception("Undo move");
+    ui.Travel(true);if(ui.moveX!=6)throw new Exception("Redo move");
+    ui.Place(999,-999);
+    if(ui.ink.Right+ui.moveX!=ui.W-6||ui.ink.Top+ui.moveY!=6)throw new Exception("Limit");
+    ui.Place(0,0);ui.ResetHistory();
     int before=ui.label.GetPixel(192,101).R;ui.inverted=true;ui.RefreshImage();
     if(ui.label.GetPixel(192,101).R==before||ui.label.GetPixel(0,0).R!=255)throw new Exception("Invert");
     ui.Travel(false);if(ui.inverted)throw new Exception("Undo");
@@ -975,6 +1014,9 @@ partial class Sticker : Form {
      if(ui.connection!=ui.bluetooth||String.Join(",",checks)!="USB,USB,Bluetooth,Bluetooth"||searches!=1)throw new Exception("USB or Bluetooth selection");
      ui.wifi.PerformClick();ui.wifi.PerformClick();
      if(searches!=3||checks.Count!=4||ui.connection!=ui.wifi)throw new Exception("Wi-Fi click and retry");
+     ui.edits.Visible=true;ui.choices.Visible=false;ui.Refresh();
+     using(var proof=new Bitmap(ui.Width,ui.Height)){ui.DrawToBitmap(proof,ui.BoundsForTest());proof.Save(args[2]+"-edit.png",System.Drawing.Imaging.ImageFormat.Png);}
+     ui.edits.Visible=false;ui.choices.Visible=true;
      result+=" | USB, Bluetooth, Wi-Fi clicks, retries, busy guard and settings passed";ui.Refresh();
     }else{result=ui.Run(null,0,null,null,ui.address.Text);ui.Status(result);ui.Success();}
     using(var pic=new Bitmap(ui.Width,ui.Height)){ui.DrawToBitmap(pic,ui.BoundsForTest());pic.Save(args[2]+".png",System.Drawing.Imaging.ImageFormat.Png);}
