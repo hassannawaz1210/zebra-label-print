@@ -129,7 +129,7 @@ public class Main extends Activity {
  }
  LinearLayout connectionTile(boolean isWifi,Runnable action){
   LinearLayout tile=box(false);
-  tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(10),dp(8),dp(10));
+  tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(8),dp(8),dp(8));
   put(tile,icon(isWifi?Icon.WIFI:Icon.BLUETOOTH,22,BLUE),24,24,0,0,0,8,0);
   LinearLayout labels=box(true);
   put(labels,text(isWifi?"Wi-Fi":"Bluetooth",15,NAVY,true),-2,-2,0,0,0,0,0);
@@ -154,7 +154,13 @@ public class Main extends Activity {
  }
  void refresh(){
   refreshLink();markRoll(wide,!custom&&!small);markRoll(edge,!custom&&small);
-  customButton.setText(custom?"✓ Custom roll · "+dimensions():prefs.contains("cw")?"Select custom roll":"+ Set up custom roll");
+  boolean defined=prefs.contains("cw");
+  customArt.setVisibility(defined?View.VISIBLE:View.GONE);
+  customArt.inGapMode=prefs.getBoolean("gap",true);
+  customArt.aspect=prefs.getInt("cw",1)/(float)prefs.getInt("ch",1);
+  customArt.invalidate();mark(customButton,custom);
+  customTitle.setText((custom?"✓ ":"")+(defined?"Custom roll":"+ Set up custom roll"));
+  customSize.setText(defined?String.format(Locale.US,"%.1f × %.1f mm · %s",prefs.getInt("cw",0)/8f,prefs.getInt("ch",0)/8f,customArt.inGapMode?"Gaps":"Full stripes"):"Enter your sticker measurements");
   history.setVisibility(label==null?View.GONE:View.VISIBLE);buttons();
   for(View v:controls)enable(v,!busy);
   enable(minus,!busy&&count>1);enable(plus,!busy&&count<99);
@@ -165,6 +171,7 @@ public class Main extends Activity {
   empty.setVisibility(label==null?View.VISIBLE:View.GONE);
   sizing.setVisibility(label==null?View.GONE:View.VISIBLE);
   tools.setVisibility(label==null?View.GONE:View.VISIBLE);
+  saveButton.setVisibility(label==null?View.GONE:View.VISIBLE);
   caption.setVisibility(label==null?View.GONE:View.VISIBLE);
   describePosition();
   GradientDrawable g=shape(label==null?WHITE:PALE,label==null?0:LINE,18);
@@ -184,14 +191,14 @@ public class Main extends Activity {
   LinearLayout page=box(true);page.setBackgroundColor(BACK);
   put(page,header(),-1,-2,0,0,0,0,0);
   ScrollView scroll=new ScrollView(this);scroll.setClipToPadding(false);
-  root=box(true);root.setPadding(dp(16),dp(14),dp(16),dp(20));scroll.addView(root);
+  root=box(true);root.setPadding(dp(16),dp(12),dp(16),dp(20));scroll.addView(root);
   put(page,scroll,-1,0,1,0,0,0,0);
   put(page,footer(),-1,-2,0,0,0,0,0);
 
   LinearLayout modes=box(false);
   wifi=put(modes,connectionTile(true,this::find),0,-1,1,0,0,5,0);wifi.setMinimumHeight(dp(50));
   bt=put(modes,connectionTile(false,this::paired),0,-1,1,5,0,0,0);bt.setMinimumHeight(dp(50));
-  put(root,modes,-1,-2,0,0,0,0,14);
+  put(root,modes,-1,-2,0,0,0,0,12);
 
   stage=new FrameLayout(this);preview=new LabelView(this);stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
   LinearLayout prompt=box(true);prompt.setGravity(Gravity.CENTER);prompt.setPadding(dp(16),dp(12),dp(16),dp(12));
@@ -201,9 +208,15 @@ public class Main extends Activity {
   put(prompt,help,-2,-2,0,0,4,0,0);
   empty=prompt;stage.addView(prompt,new FrameLayout.LayoutParams(-1,-1));
   tap(stage,()->{if(label==null)choose();});stage.setOnTouchListener(new ImageDrag());controls.add(stage);
-  int tall=Math.max(190,Math.min(270,getResources().getConfiguration().screenHeightDp*32/100));
+  int tall=Math.max(180,Math.min(270,getResources().getConfiguration().screenHeightDp*29/100));
   put(root,stage,-1,tall,0,0,0,0,0);
-  caption=text("",13,MUTED,false);caption.setGravity(Gravity.CENTER);put(root,caption,-1,-2,0,0,8,0,0);
+
+  // Position details, with undo and redo next to the preview they change.
+  history=box(false);
+  caption=text("",13,MUTED,false);put(history,caption,0,-2,1,4,0,4,0);
+  undo=put(history,iconButton(Icon.UNDO,NAVY,"Undo",()->travel(false)),48,44,0,0,0,0,0);
+  redo=put(history,iconButton(Icon.REDO,NAVY,"Redo",()->travel(true)),48,44,0,0,0,0,0);
+  put(root,history,-1,-2,0,0,0,0,0);
 
   sizing=box(false);sizing.setGravity(Gravity.CENTER_VERTICAL);
   put(sizing,text("Size",14,NAVY,true),-2,-2,0,4,0,0,0);
@@ -221,20 +234,24 @@ public class Main extends Activity {
   tap(percentage,()->{resize(100);record();});controls.add(percentage);
   put(sizing,percentage,60,48,0,0,0,0,0);
   put(root,sizing,-1,-2,0,0,0,0,0);
-  tools=box(false);
-  put(tools,tile(Icon.IMAGE,"Replace",true,this::choose),0,-1,1,0,0,4,0);
-  put(tools,tile(Icon.ROTATE,"Rotate",true,this::rotate),0,-1,1,4,0,4,0);
-  put(tools,tile(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,4,0,4,0);
-  put(tools,tile(Icon.CENTER,"Center",true,()->{position(shift("x"),shift("y"));record();}),0,-1,1,4,0,0,0);
+  tools=box(true);
+  LinearLayout edits=box(false);
+  put(edits,tile(Icon.IMAGE,"Replace",true,this::choose),0,-1,1,0,0,8,0);
+  put(edits,tile(Icon.ROTATE,"Rotate",true,this::rotate),0,-1,1,0,0,8,0);
+  put(edits,tile(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,0,0,8,0);
+  invert=put(edits,tile(Icon.INVERT,"Invert",true,this::flip),0,-1,1,0,0,0,0);
+  put(tools,edits,-1,-2,0,0,0,0,0);
+  LinearLayout checks=box(false);
+  put(checks,tile(Icon.CENTER,"Center",false,()->{position(shift("x"),shift("y"));record();}),0,-1,2,0,0,8,0);
+  put(checks,tile(Icon.BARCODE,"Check barcode",false,()->barcode()),0,-1,3,0,0,0,0);
+  checks.setMinimumHeight(dp(48));put(tools,checks,-1,-2,0,0,8,0,0);
   put(root,tools,-1,-2,0,0,0,0,0);
 
-  LinearLayout extra=box(false);history=box(false);
-  undo=button("Undo",false);redo=button("Redo",false);invert=button("Invert",false);
-  tap(undo,()->travel(false));tap(redo,()->travel(true));tap(invert,this::flip);controls.add(invert);
-  for(Button btn:new Button[]{undo,redo,invert}){btn.setTextSize(14);put(history,btn,0,46,1,0,0,5,0);}
-  put(extra,history,0,-2,3,0,0,0,0);
-  Button savedLabels=button("Saved",false);savedLabels.setTextSize(14);controls.add(savedLabels);tap(savedLabels,this::library);
-  put(extra,savedLabels,0,46,1,0,0,0,0);put(root,extra,-1,-2,0,0,6,0,0);
+  // "Saved labels" stays available before an image is added.
+  LinearLayout storage=box(false);
+  saveButton=put(storage,tile(Icon.SAVE,"Save label",false,this::saveLabel),0,-1,1,0,0,8,0);
+  put(storage,tile(Icon.FOLDER,"Saved labels",false,this::library),0,-1,1,0,0,0,0);
+  storage.setMinimumHeight(dp(48));put(root,storage,-1,-2,0,0,16,0,0);
   put(root,text("Which roll is loaded?",17,NAVY,true),-1,-2,0,0,22,0,0);
   put(root,text("Match the black marks on the back of the paper.",14,MUTED,false),-1,-2,0,0,3,0,10);
   LinearLayout rolls=box(false);
@@ -242,9 +259,14 @@ public class Main extends Activity {
   edge=put(rolls,roll("Edge marks","30 × 22.5 mm","Short marks on one side",true),0,-1,1,5,0,0,0);
   put(root,rolls,-1,-2,0,0,0,0,0);
 
-  customButton=button("",false);
+  customButton=box(false);customButton.setGravity(Gravity.CENTER_VERTICAL);customButton.setPadding(dp(10),dp(8),dp(10),dp(8));
+  customArt=put(customButton,new RollArt(this,false),72,62,0,0,0,12,0);
+  LinearLayout words=box(true);
+  customTitle=put(words,text("",15,NAVY,true),-1,-2,0,0,0,0,0);
+  customSize=put(words,text("",13,MUTED,false),-1,-2,0,0,3,0,0);
+  put(customButton,words,0,-2,1,0,0,0,0);put(customButton,icon(Icon.CHEVRON,20,BLUE),20,20,0,0,0,0,0);
   tap(customButton,()->{if(custom||!prefs.contains("cw"))customRoll();else{setRoll(2);promptCalibration();}});
-  controls.add(customButton);put(root,customButton,-1,48,0,0,10,0,0);
+  controls.add(customButton);put(root,customButton,-1,-2,0,0,10,0,0);
   setContentView(page);refresh();
   boolean saved=!(wireless?host:mac).isEmpty();
   message(wireless?(saved?"Tap Wi-Fi to connect to your printer":"Tap Wi-Fi to find your printer")
@@ -284,7 +306,7 @@ public class Main extends Activity {
   print=put(bar,button("Print",true),0,56,1,0,0,0,0);print.setTextSize(19);
   tap(print,()->{
    if(label==null)return;
-   barcode(false);
+   printOptions();
   });
   put(all,bar,-1,-2,0,0,0,0,0);return all;
  }
@@ -663,7 +685,11 @@ public class Main extends Activity {
  boolean custom,inverted;
  int turns;
  String battery="";
- Button customButton,undo,redo,invert;
+ LinearLayout customButton;
+ RollArt customArt;
+ TextView customTitle,customSize;
+ ImageView undo,redo;
+ LinearLayout invert,saveButton;
  final Deque<int[]> past=new ArrayDeque<>(),future=new ArrayDeque<>();
  int[] last;
  int rollIndex(){return custom?2:small?1:0;}
@@ -746,7 +772,7 @@ public class Main extends Activity {
  void buttons(){
   if(undo==null)return;
   enable(undo,!busy&&!past.isEmpty());enable(redo,!busy&&!future.isEmpty());
-  invert.setText(inverted?"✓ Invert":"Invert");
+  mark(invert,inverted);
  }
  void resetHistory(){past.clear();future.clear();last=placement==null?null:snapshot();buttons();}
  void record(){
@@ -766,53 +792,55 @@ public class Main extends Activity {
   int x=placement.x,y=placement.y,z=zoom;
   inverted=!inverted;fit();resize(z);position(x,y);record();
  }
- void barcode(boolean manual){
+ void barcode(){
   if(label==null)return;
   busy=true;refresh();message("Checking image…",WORKING);
   new Thread(()->{
    String original=null,result=null;
-   boolean failed=false;
-   try{original=Barcode.read(source);result=Barcode.read(label);}catch(RuntimeException e){failed=true;}
-   boolean ok=result!=null&&(original==null||original.equals(result)),warn=failed||original!=null&&!ok;
+
+   try{original=Barcode.read(source);result=Barcode.read(label);}catch(RuntimeException e){result=null;}
+   boolean ok=result!=null&&(original==null||original.equals(result));
    main.post(()->{
     if(isDestroyed()||isFinishing())return;
     busy=false;refresh();
     String problem="Could not verify the barcode. Try enlarging it or adjusting darkness.";
-    if(manual){message(ok?"Barcode readable in preview. Scan a test sticker to confirm.":problem,ok?OK:PROBLEM);return;}
-    message(ok?"Barcode readable in preview.":"Image ready.");
-    if(warn)confirm("Check barcode",problem,"Continue",this::printOptions);
-    else printOptions();
+    message(ok?"Barcode readable in preview. Scan a test sticker to confirm.":problem,ok?OK:PROBLEM);
    });
   }).start();
  }
  void printOptions(){
   if(count==1){job("Print");return;}
   int copies=count;
-  LinearLayout b=sheet("Print "+copies+" stickers?","You can stop between stickers.");
-  option(b,Icon.CHECK,"Print one first","Check it before printing the rest",()->job("Print",1,copies-1,label));
-  actions(b,"Print all",()->{close();job("Print");});
+  LinearLayout b=sheet("Print "+copies+" stickers?","Print one first to check it, or print them all now. You can stop between stickers.");
+  Button first=button("Print one first",true),all=button("Print all",false),cancel=button("Cancel",false);
+  tap(first,()->{close();job("Print",1,copies-1,label);});
+  tap(all,()->{close();job("Print");});
+  cancel.setOnClickListener(v->close());cancel.setTextColor(MUTED);cancel.setBackground(touch(WHITE,0,14));
+  put(b,first,-1,54,0,0,0,0,8);put(b,all,-1,54,0,0,0,0,4);put(b,cancel,-1,48,0,0,0,0,0);
  }
  void library(){
-  LinearLayout b=sheet("Saved labels","Stored on this phone. Each label opens with one copy.");
-  if(label!=null){
-   option(b,Icon.IMAGE,"Save current label","Keep the image, roll and adjustments",this::saveLabel);
-   option(b,Icon.CHECK,"Check barcode","Read the black and white preview",()->barcode(true));
-  }
+  LinearLayout b=sheet("Saved labels","Tap a label to open it. Labels are stored on this phone.");
   File[] files=getFilesDir().listFiles((dir,name)->name.matches("label[0-9]+[.]preview"));
-  if(files==null||files.length==0){put(b,text("No saved labels yet.",15,MUTED,false),-1,-2,0,0,16,0,8);return;}
+  if(files==null||files.length==0){
+   put(b,text("No saved labels yet.",16,NAVY,true),-1,-2,0,0,8,0,0);
+   put(b,text("Add an image, then tap Save label to keep it here.",14,MUTED,false),-1,-2,0,0,4,0,12);return;
+  }
   Arrays.sort(files,Collections.reverseOrder());
   for(File file:files){
    String id=file.getName().split("[.]")[0];
-   LinearLayout row=box(false);row.setGravity(Gravity.CENTER_VERTICAL);
+   LinearLayout row=box(false);row.setPadding(dp(10),dp(8),dp(4),dp(8));row.setBackground(touch(WHITE,LINE,14));
    ImageView img=new ImageView(this);img.setImageBitmap(BitmapFactory.decodeFile(file.getPath()));
    put(row,img,74,56,0,0,0,10,0);
    TextView title=text(prefs.getString(id,"Label"),15,NAVY,true);
+   title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
    put(row,title,0,-2,1,0,0,4,0);
-   Button remove=button("Delete",false);
+   Button remove=button("Delete",false);remove.setTextSize(14);remove.setTextColor(0xffb33120);
+   remove.setBackground(touch(WHITE,0,12));remove.setContentDescription("Delete "+title.getText());
+   row.setContentDescription("Open "+title.getText());
    tap(remove,()->confirm("Delete saved label?","The original image stays on your phone.","Delete",()->{
     file.delete();deleteFile(id+".png");prefs.edit().remove(id).remove(id+".state").apply();library();
    }));
-   put(row,remove,-2,48,0,0,0,0,0);tap(row,()->loadLabel(id));put(b,row,-1,-2,0,0,6,0,6);
+   put(row,remove,-2,48,0,0,0,0,0);tap(row,()->loadLabel(id));put(b,row,-1,-2,0,0,0,0,8);
   }
  }
  void saveLabel(){

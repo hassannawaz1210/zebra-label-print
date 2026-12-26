@@ -7,7 +7,8 @@ import android.view.View;
 /** Line icons drawn on a 24 unit grid, so they share one weight and stay sharp at any density. */
 final class Icon extends Drawable {
  static final int PRINTER=0,WIFI=1,BLUETOOTH=2,GEAR=3,UPLOAD=4,IMAGE=5,ROTATE=6,DARKNESS=7,CHECK=8,ALERT=9,
-  MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,RADIO_ON=17,RADIO_OFF=18,CENTER=19;
+  MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,RADIO_ON=17,RADIO_OFF=18,CENTER=19,
+  UNDO=20,REDO=21,INVERT=22,BARCODE=23,SAVE=24,FOLDER=25;
  final int kind,size;
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  Icon(int kind,int size,int color){
@@ -56,6 +57,18 @@ final class Icon extends Drawable {
     path(c,12,2,12,6);path(c,12,18,12,22);path(c,2,12,6,12);path(c,18,12,22,12);break;
    case RADIO_ON:c.drawCircle(12,12,9,p);dot(c,12,12,5);break;
    case RADIO_OFF:c.drawCircle(12,12,9,p);break;
+   case UNDO:case REDO:
+    if(kind==REDO)c.scale(-1,1,12,12);
+    path(c,8,5,4,9,8,13);path(c,4,9,14.5f,9);c.drawArc(9.5f,9,19.5f,19,-90,180,false,p);path(c,14.5f,19,9,19);break;
+   case INVERT:
+    c.drawRect(4,4,20,20,p);p.setStyle(Paint.Style.FILL);path(c,4,20,20,4,20,20);p.setStyle(Paint.Style.STROKE);break;
+   case BARCODE:
+    path(c,3,8,3,4,7,4);path(c,17,4,21,4,21,8);path(c,21,16,21,20,17,20);path(c,7,20,3,20,3,16);
+    for(float x=7.5f;x<17;x+=3)c.drawLine(x,8.5f,x,15.5f,p);
+    break;
+   case SAVE:
+    path(c,4,4,16,4,20,8,20,20,4,20,4,4);path(c,8,4,8,8.5f,15,8.5f,15,4);path(c,8,20,8,14,16,14,16,20);break;
+   case FOLDER:path(c,3,19,3,5,9,5,11.5f,8,21,8,21,19,3,19);break;
   }
   c.restore();
  }
@@ -124,12 +137,26 @@ final class LabelView extends View {
 final class RollArt extends View {
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  final boolean edge;
+ boolean inGapMode;
+ float aspect;
  final float d;
  RollArt(Context c,boolean edge){super(c);this.edge=edge;d=getResources().getDisplayMetrics().density;}
  @Override protected void onDraw(Canvas c){
   float w=getWidth(),h=getHeight(),r=10*d;
   Path frame=new Path();frame.addRoundRect(new RectF(0,0,w,h),r,r,Path.Direction.CW);c.clipPath(frame);
   c.drawColor(0xffd9e5f5);
+  if(aspect>0){
+   float sw=Math.min(w*.86f,h*.62f*aspect),sh=sw/aspect;
+   float x=(w-sw)/2,y=(h-sh)/2;
+   p.setColor(0xffeadbbc);c.drawRect(x-2*d,0,x+sw+2*d,h,p);
+   for(float t=y;t<h;t+=sh+5*d){p.setColor(0xfffffaf0);c.drawRoundRect(x,t,x+sw,t+sh,2*d,2*d,p);
+    if(!inGapMode){p.setColor(Color.BLACK);c.drawRect(x-2*d,t+sh+d,x+sw+2*d,t+sh+4*d,p);}
+   }
+   for(float t=y-5*d;t>0;t-=sh+5*d){p.setColor(0xfffffaf0);c.drawRoundRect(x,t-sh,x+sw,t,2*d,2*d,p);
+    if(!inGapMode){p.setColor(Color.BLACK);c.drawRect(x-2*d,t+d,x+sw+2*d,t+4*d,p);}
+   }
+   return;
+  }
   float left=w*.14f,right=w*.86f,wide=right-left,bar=7*d,first=h*.22f,second=h*.78f;
   p.setColor(0x1f0f2747);c.drawRect(left-2*d,0,right+2*d,h,p);
   p.setColor(0xfffffaf0);c.drawRect(left,0,right,h,p);

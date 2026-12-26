@@ -5,6 +5,7 @@ import android.graphics.*;
 
 // Compiled only for the emulator, never packaged in the release APK.
 final class PreviewActivity {
+ static int requested;
  static void load(Main app){
   app.small=app.getIntent().getBooleanExtra("small",false);
   Bitmap source=Bitmap.createBitmap(384,203,Bitmap.Config.ARGB_8888);
@@ -17,6 +18,12 @@ final class PreviewActivity {
   c.drawText("SAMPLE",192,143,ink);
   app.fit();app.resetHistory();
   Barcode.read(source);
+  requested=0;
+  app.print.performClick();
+  if(requested!=1||app.busy)throw new AssertionError("Single print must go directly to the printer");
+  app.count=3;app.refresh();app.print.performClick();
+  if(app.sheet==null||!app.sheet.isShowing()||app.busy||requested!=1)throw new AssertionError("Batch must offer a test copy first");
+  app.close();app.count=1;app.refresh();
   int center=app.label.getPixel(app.widthDots()/2,app.heightDots()/2);
   app.flip();
   if(app.label.getPixel(0,0)!=Color.WHITE||app.label.getPixel(app.widthDots()/2,app.heightDots()/2)==center)throw new AssertionError("Inversion");

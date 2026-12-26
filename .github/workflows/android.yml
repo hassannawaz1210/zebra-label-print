@@ -34,6 +34,9 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           cp tests/PreviewActivity.java android/
           sed -i '/setContentView(page);refresh();/a\  if(getIntent().getBooleanExtra("sample",false))PreviewActivity.load(this);' android/Main.java
+          # Replace the hardware boundary in the test APK only.
+          sed -i '/void job(String task,int total,int rest,Bitmap art){/a\  if(getIntent().getBooleanExtra("sample",false)){PreviewActivity.requested=total;return;}' android/Main.java
+          grep -q 'PreviewActivity.requested=total' android/Main.java
           bash android/build.sh
           javac -d dist android/Placement.java android/Printer.java tests/PrinterTest.java
           java -cp dist app.zebralabelprint.mobile.PrinterTest
@@ -83,6 +86,11 @@ jobs:
           assert resized.find(".//node[@text='100%']") is None
           touch("tap",*point(resized,"Center"))
           assert "Drag or pinch" in ET.tostring(screen("reset"),encoding="unicode")
+          touch("swipe","650","1400","650","730","420")
+          tools=screen("tools")
+          touch("tap",*point(tools,"Check barcode"))
+          checked=screen("manual-check")
+          assert "Could not verify" in ET.tostring(checked,encoding="unicode")
           PY
           adb shell am start -S -W -n app.zebralabelprint.mobile/.Main --ez sample true --ez small true
           sleep 2
