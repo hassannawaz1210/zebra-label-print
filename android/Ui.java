@@ -1,0 +1,112 @@
+package app.zebralabelprint.mobile;
+import android.content.Context;
+import android.graphics.*;
+import android.graphics.drawable.Drawable;
+import android.view.View;
+
+/** Line icons drawn on a 24 unit grid, so they share one weight and stay sharp at any density. */
+final class Icon extends Drawable {
+ static final int PRINTER=0,WIFI=1,BLUETOOTH=2,GEAR=3,UPLOAD=4,IMAGE=5,ROTATE=6,DARKNESS=7,CHECK=8,ALERT=9,
+  MINUS=10,PLUS=11,FEED=12,RETRACT=13,CALIBRATE=14,EDIT=15,CHEVRON=16,RADIO_ON=17,RADIO_OFF=18;
+ final int kind,size;
+ final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+ Icon(int kind,int size,int color){
+  this.kind=kind;this.size=size;p.setColor(color);p.setStrokeWidth(1.9f);
+  p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(Paint.Style.STROKE);
+ }
+ void path(Canvas c,float... xy){
+  Path s=new Path();s.moveTo(xy[0],xy[1]);
+  for(int i=2;i<xy.length;i+=2)s.lineTo(xy[i],xy[i+1]);
+  c.drawPath(s,p);
+ }
+ void dot(Canvas c,float x,float y,float r){p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.STROKE);}
+ @Override public void draw(Canvas c){
+  Rect b=getBounds();c.save();c.translate(b.left,b.top);c.scale(b.width()/24f,b.height()/24f);
+  switch(kind){
+   case PRINTER:
+    path(c,7,8,7,3,17,3,17,8);path(c,7,17,5,17,3,15,3,10,5,8,19,8,21,10,21,15,19,17,17,17);
+    c.drawRect(7,14,17,21,p);dot(c,17.5f,11.2f,.9f);break;
+   case WIFI:
+    for(float r=4.7f;r<14.5f;r+=4.6f)c.drawArc(12-r,19-r,12+r,19+r,225,90,false,p);
+    dot(c,12,18.6f,1.5f);break;
+   case BLUETOOTH:path(c,7,7,17,17,12,22,12,2,17,7,7,17);break;
+   case GEAR:
+    c.drawCircle(12,12,6.4f,p);c.drawCircle(12,12,2.4f,p);
+    for(int i=0;i<8;i++){c.drawLine(12,5,12,2.8f,p);c.rotate(45,12,12);}
+    break;
+   case UPLOAD:path(c,12,16,12,4);path(c,7,9,12,4,17,9);path(c,4,15,4,20,20,20,20,15);break;
+   case IMAGE:c.drawRoundRect(3,4,21,20,2.5f,2.5f,p);dot(c,8.5f,9.3f,1.5f);path(c,4,18,9.5f,13,13,16,16.5f,12,20.5f,16);break;
+   case ROTATE:c.drawArc(4,4,20,20,0,300,false,p);path(c,12.1f,6.1f,16,5.07f,15,1.4f);break;
+   case DARKNESS:
+    c.drawCircle(12,12,8.5f,p);p.setStyle(Paint.Style.FILL);c.drawArc(3.5f,3.5f,20.5f,20.5f,-90,180,true,p);
+    p.setStyle(Paint.Style.STROKE);break;
+   case CHECK:path(c,5,12.5f,10,17.5f,19.5f,7);break;
+   case ALERT:c.drawCircle(12,12,9,p);path(c,12,7,12,13);dot(c,12,16.6f,1.2f);break;
+   case MINUS:path(c,6,12,18,12);break;
+   case PLUS:path(c,6,12,18,12);path(c,12,6,12,18);break;
+   case FEED:c.drawRoundRect(5,3,19,9,1.5f,1.5f,p);path(c,12,12.5f,12,21);path(c,8,17,12,21,16,17);break;
+   case RETRACT:c.drawRoundRect(5,3,19,9,1.5f,1.5f,p);path(c,12,21,12,12.5f);path(c,8,16.5f,12,12.5f,16,16.5f);break;
+   case CALIBRATE:
+    c.drawCircle(12,12,6,p);path(c,12,2,12,6);path(c,12,18,12,22);path(c,2,12,6,12);path(c,18,12,22,12);
+    dot(c,12,12,1.4f);break;
+   case EDIT:path(c,4,20,5,16,16,5,19,8,8,19,4,20);break;
+   case CHEVRON:path(c,9,6,15,12,9,18);break;
+   case RADIO_ON:c.drawCircle(12,12,9,p);dot(c,12,12,5);break;
+   case RADIO_OFF:c.drawCircle(12,12,9,p);break;
+  }
+  c.restore();
+ }
+ @Override public int getIntrinsicWidth(){return size;}
+ @Override public int getIntrinsicHeight(){return size;}
+ @Override public void setAlpha(int a){p.setAlpha(a);invalidateSelf();}
+ @Override public void setColorFilter(ColorFilter f){p.setColorFilter(f);invalidateSelf();}
+ @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+}
+
+/** Shows the exact dots sent to the printer, on a sticker shaped like the chosen roll. */
+final class LabelView extends View {
+ final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG),dots=new Paint();
+ final float d;
+ Bitmap label;
+ LabelView(Context c){super(c);d=getResources().getDisplayMetrics().density;}
+ void show(Bitmap b){label=b;invalidate();}
+ @Override protected void onDraw(Canvas c){
+  if(label==null)return;
+  int w=label.getWidth(),h=label.getHeight();
+  float s=Math.min((getWidth()-32*d)/w,(getHeight()-32*d)/h);
+  if(s<=0)return;
+  // Whole-number scaling keeps every printer dot the same size on screen.
+  if(s>=2)s=(float)Math.floor(s);
+  dots.setFilterBitmap(s<2);
+  float x=Math.round((getWidth()-w*s)/2),y=Math.round((getHeight()-h*s)/2),r=8*d;
+  RectF box=new RectF(x,y,x+w*s,y+h*s);
+  paint.setColor(0x140f2747);
+  for(int i=1;i<4;i++)c.drawRoundRect(box.left-i*d,box.top,box.right+i*d,box.bottom+2*i*d,r+i*d,r+i*d,paint);
+  paint.setColor(Color.WHITE);c.drawRoundRect(box,r,r,paint);
+  // The outer margin is always blank, so skip it and leave the corners round.
+  c.drawBitmap(label,new Rect(16,12,w-16,h-12),new RectF(x+16*s,y+12*s,x+(w-16)*s,y+(h-12)*s),dots);
+ }
+}
+
+/** Flat drawing of the back of the paper: a line right across, or a short mark at the edge. */
+final class RollArt extends View {
+ final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+ final boolean edge;
+ final float d;
+ RollArt(Context c,boolean edge){super(c);this.edge=edge;d=getResources().getDisplayMetrics().density;}
+ @Override protected void onDraw(Canvas c){
+  float w=getWidth(),h=getHeight(),r=10*d;
+  Path frame=new Path();frame.addRoundRect(new RectF(0,0,w,h),r,r,Path.Direction.CW);c.clipPath(frame);
+  c.drawColor(0xffd9e5f5);
+  float left=w*.14f,right=w*.86f,wide=right-left,bar=7*d,first=h*.22f,second=h*.78f;
+  p.setColor(0x1f0f2747);c.drawRect(left-2*d,0,right+2*d,h,p);
+  p.setColor(0xfffffaf0);c.drawRect(left,0,right,h,p);
+  p.setColor(0xfff1e7d2);
+  float gap=bar/2+5*d,inset=6*d,round=5*d;
+  c.drawRoundRect(left+inset,first+gap,right-inset,second-gap,round,round,p);
+  c.drawRoundRect(left+inset,-h,right-inset,first-gap,round,round,p);
+  c.drawRoundRect(left+inset,second+gap,right-inset,h*2,round,round,p);
+  p.setColor(0xff111111);
+  for(float y:new float[]{first,second})c.drawRect(edge?right-wide*.26f:left,y-bar/2,right,y+bar/2,p);
+ }
+}

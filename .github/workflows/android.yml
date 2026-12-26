@@ -1,0 +1,54 @@
+name: Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Android SDK
+        run: |
+          sdkmanager "platforms;android-33" "build-tools;33.0.0" "system-images;android-33;google_apis;x86_64" > "$RUNNER_TEMP/sdk.log"
+          echo no | avdmanager create avd -n label -k "system-images;android-33;google_apis;x86_64" -d pixel_4
+          if [ ! -w /dev/kvm ]; then sudo chown "$USER" /dev/kvm; fi
+          "$ANDROID_HOME/emulator/emulator" -avd label -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Build test APK and check printer commands offline
+        run: |
+          bash android/build.sh
+          javac -d dist android/Printer.java tests/PrinterTest.java
+          java -cp dist app.zebralabelprint.mobile.PrinterTest
+      - name: Check launch and capture screens
+        run: |
+          trap 'tail -50 "$RUNNER_TEMP/emulator.log"; adb logcat -d -b crash | tail -50' ERR
+          timeout 180 adb wait-for-device
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install dist/ZebraLabelPrint.apk
+          adb shell wm size 810x1728
+          adb shell wm density 320
+          adb shell am start -W -n app.zebralabelprint.mobile/.Main
+          sleep 3
+          adb shell pidof app.zebralabelprint.mobile
+          adb exec-out screencap -p > home.png
+          adb shell input tap 738 106
+          sleep 1
+          adb exec-out screencap -p > settings.png
+          adb shell input keyevent 4
+          adb shell wm size 720x1360
+          adb shell settings put system font_scale 1.15
+          sleep 2
+          adb exec-out screencap -p > compact.png
+          adb shell pidof app.zebralabelprint.mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-screens
+          path: '*.png'
+          retention-days: 5
