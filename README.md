@@ -17,7 +17,7 @@ Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your 
 
 ## Windows
 
-Use the portable EXE from a writable folder on Windows 10 or 11 with .NET Framework 4.8. The app supports Wi-Fi, paired Bluetooth Classic and USB. It expects a device profile in `%ProgramData%\PrintSticker\zebra.txt`. Create this plain text file locally with three lines in order.
+Use the portable EXE from a writable folder on Windows 10 or 11 with .NET Framework 4.8. The app supports Wi-Fi, paired Bluetooth Classic and USB. Clicking USB or Bluetooth checks the configured printer and roll. Clicking Wi-Fi starts a new search. Click the selected connection again to retry. These checks do not feed paper. The app expects a device profile in `%ProgramData%\PrintSticker\zebra.txt`. Create this plain text file locally with three lines in order.
 
 1. The printer serial number as reported by device.unique_id.
 2. The Wi-Fi adapter MAC address with colon separators.

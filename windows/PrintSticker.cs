@@ -363,6 +363,7 @@ class Sticker : Form {
  readonly TextBox address=new TextBox();
  readonly string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PrintSticker","connection.txt");
  Func<Task> searchWifi;
+ Action checkPrinter;
  Label indicator;
  string LinkName(){return (connection==wifi)?"Wi-Fi":(connection==usb)?"USB":"Bluetooth";}
  void Light(string state,Color color){
@@ -375,9 +376,9 @@ class Sticker : Form {
   Light("Ready at "+DateTime.Now.ToString("h:mm tt"),Color.FromArgb(19,116,64));
  }
  class Attention:IOException{public Attention(string text):base(text){}}
- void Failure(Exception ex){
+ void Failure(Exception ex,bool checking=false){
   if(ex is Attention){Light("Check printer",Color.Firebrick);Status(ex.Message,true);}
-  else{Light("Not connected",Color.Firebrick);Status((connection==wifi)?"Wake the printer and check that it’s on the same Wi-Fi.":(connection==usb)?"Check the USB cable and printer. Check the last sticker before retrying.":"Wake the printer and check Bluetooth pairing.",true);}
+  else{Light("Not connected",Color.Firebrick);Status((connection==wifi)?"Wake the printer and check that it’s on the same Wi-Fi.":(connection==usb)?(checking?"Connect the Zebra with a USB data cable and turn it on.":"Check the USB cable and printer. Check the last sticker before retrying."):"Wake the printer and check Bluetooth pairing.",true);}
  }
  static byte[] Question(string service){
   using(var m=new MemoryStream()){
@@ -811,7 +812,7 @@ class Sticker : Form {
    string host=(connection==wifi)?address.Text.Trim():(connection==usb)?UsbHost:null;
    var result=await Task.Run(()=>Run(job,n,()=>stopping,done=>BeginInvoke(new Action(()=>{Light("Connected",Color.SeaGreen);Status("Printing… "+done+" of "+n+" complete");})),host));
    Success();Status(check?"":result);SaveConnection();
-  }catch(Exception ex){Failure(ex);}
+  }catch(Exception ex){Failure(ex,check);}
   finally{wifi.Enabled=usb.Enabled=bluetooth.Enabled=true;address.Enabled=(connection==wifi);busy=false;gear.Enabled=actions.Enabled=settings.Enabled=test.Enabled=canvas.Enabled=true;print.Enabled=label!=null;Caption();}
  }
  void Slider(TrackBar t,int min,int max,int start,int top){
@@ -827,16 +828,23 @@ class Sticker : Form {
   var modes=Put(header,new Panel{BackColor=slate},287,12,338,44);
   usb.Text="USB";bluetooth.Text="Bluetooth";wifi.Text="Wi-Fi";
   Put(modes,usb,3,3,96,38);Put(modes,bluetooth,100,3,137,38);Put(modes,wifi,238,3,97,38);
+  checkPrinter=()=>StartJob(true);
+  searchWifi=Detect;
   foreach(var mode in new[]{usb,bluetooth,wifi}){
    mode.TextAlign=ContentAlignment.MiddleCenter;
    mode.Cursor=Cursors.Hand;mode.FlatStyle=FlatStyle.Flat;mode.FlatAppearance.BorderSize=0;
    mode.BackColor=slate;mode.ForeColor=Color.White;mode.Font=Face(10,true);
-   mode.Click+=delegate{SelectConnection(mode);};
+   mode.Click+=async delegate{
+    if(busy)return;
+    SelectConnection(mode);
+    if(mode==wifi)await searchWifi();
+    else checkPrinter();
+   };
   }
-  searchWifi=Detect;
-  wifi.Click+=async delegate{await searchWifi();};
+  tips.SetToolTip(usb,"Check the Zebra connected by USB");
+  tips.SetToolTip(bluetooth,"Check the paired Zebra over Bluetooth");
   tips.SetToolTip(wifi,"Click to find your Zebra on Wi-Fi");
-  test=Btn(header,"Check printer",682,15,151,38,delegate{StartJob(true);});
+  test=Btn(header,"Check printer",682,15,151,38,delegate{checkPrinter();});
   indicator=Txt(header,"",656,15,26,38,14,muted,true);indicator.TextAlign=ContentAlignment.MiddleCenter;
   tips.SetToolTip(test,"Check the selected connection and roll without printing");
   gear=Btn(header,"⚙",849,15,43,38,delegate{Tools();});
@@ -892,7 +900,11 @@ class Sticker : Form {
   if(args.Length==3&&(args[0]=="--check"||args[0]=="--layout")){
    try{using(var ui=new Sticker(args[1])){
     int searches=0;
-    if(args[0]=="--layout")ui.searchWifi=delegate{searches++;return Task.FromResult(0);};
+    var checks=new System.Collections.Generic.List<string>();
+    if(args[0]=="--layout"){
+     ui.searchWifi=delegate{searches++;return Task.FromResult(0);};
+     ui.checkPrinter=delegate{checks.Add(ui.LinkName());};
+    }
     ui.Show();if(searches!=0)throw new Exception("Search on startup");ui.SelectConnection(ui.wifi);ui.address.Text=args[0]=="--layout"?"":Discover(null);ui.Refresh();
     ui.count.Value=12;
     if(ui.print.Text!="Print 12 stickers")throw new Exception("Copies");
@@ -907,10 +919,14 @@ class Sticker : Form {
      ui.ApplyRoll(0,ui.rolls[0]);if(!Zpl(ui.label).Contains("^FO0,0^GFA,9744,9744,48,"))throw new Exception("Large size");
      ui.ApplyRoll(1,ui.rolls[1]);ui.SelectConnection(ui.usb);if(ui.LinkName()!="USB")throw new Exception("USB mode");
      ui.SelectConnection(ui.bluetooth);ui.SelectConnection(ui.wifi);
-     if(searches!=1||ui.count.Value!=3)throw new Exception("Unexpected automatic search");
-     ui.SelectConnection(ui.bluetooth);ui.wifi.PerformClick();ui.wifi.PerformClick();
-     if(searches!=3||ui.connection!=ui.wifi)throw new Exception("Wi-Fi click and retry");
-     result+=" | Wi-Fi click, retry and settings passed";ui.Refresh();
+     if(searches!=1||checks.Count!=0||ui.count.Value!=3)throw new Exception("Unexpected automatic search");
+     ui.usb.PerformClick();ui.usb.PerformClick();
+     ui.bluetooth.PerformClick();ui.bluetooth.PerformClick();
+     ui.busy=true;ui.usb.PerformClick();ui.busy=false;
+     if(ui.connection!=ui.bluetooth||String.Join(",",checks)!="USB,USB,Bluetooth,Bluetooth"||searches!=1)throw new Exception("USB or Bluetooth selection");
+     ui.wifi.PerformClick();ui.wifi.PerformClick();
+     if(searches!=3||checks.Count!=4||ui.connection!=ui.wifi)throw new Exception("Wi-Fi click and retry");
+     result+=" | USB, Bluetooth, Wi-Fi clicks, retries, busy guard and settings passed";ui.Refresh();
     }else{result=ui.Run(null,0,null,null,ui.address.Text);ui.Status(result);ui.Success();}
     using(var pic=new Bitmap(ui.Width,ui.Height)){ui.DrawToBitmap(pic,ui.BoundsForTest());pic.Save(args[2]+".png",System.Drawing.Imaging.ImageFormat.Png);}
     File.WriteAllText(args[2]+".txt",result+" "+ui.indicator.Text);}}
