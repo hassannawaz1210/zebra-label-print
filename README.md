@@ -42,7 +42,7 @@ The images are in `labels/premio`, named `CODE-Product-Name.png`, and both build
 
 ## Android
 
-Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your printer. The app tries Zebra discovery directly on your local Wi-Fi subnet (up to the local /24) and falls back to broadcast. If discovery fails, enter the address in Settings. Green **Connected** text means that the printer responded in the last minute. Roll warnings are shown separately. For Bluetooth, pair in Android settings first and allow nearby device access.
+Install the APK on Android 8 or newer. Opening the app checks Wi-Fi and paired Bluetooth printers in the background. If both respond, the last connection you used stays selected. If only one responds, the app selects it. Tap Bluetooth to grant permission or choose a device when needed. These checks do not move the paper. Choose Wi-Fi on the same network as your printer. The app tries Zebra discovery directly on your local Wi-Fi subnet (up to the local /24) and falls back to broadcast. If discovery fails, enter the address in Settings. Green **Connected** text means that the printer responded in the last minute. Roll warnings are shown separately. For Bluetooth, pair in Android settings first and allow nearby device access.
 
 Select the roll and open an image. The solid outline shows the sticker in the proportions of the selected roll. The dashed blue outline follows the artwork. Neither guide prints.
 

@@ -6,7 +6,34 @@ import android.graphics.*;
 // Compiled only for the emulator, never packaged in the release APK.
 final class PreviewActivity {
  static int requested;
+ static void checkConnections(Main app){
+  boolean previous=app.wireless;
+  String host=app.host,mac=app.mac;
+  for(boolean preferWifi:new boolean[]{true,false}){
+   for(boolean wifiFirst:new boolean[]{true,false}){
+    for(int available=0;available<4;available++){
+     app.wireless=preferWifi;
+     app.setLink(0,Main.WORKING,"","");
+     app.setLink(1,Main.WORKING,"","");
+     boolean wifi=(available&1)!=0,bt=(available&2)!=0;
+     for(boolean w:new boolean[]{wifiFirst,!wifiFirst}){
+      app.checked(w,w?(wifi?"192.0.2.4":""):(bt?"00:00:00:00:00:00":""),w?"70":"40","Not connected");
+     }
+     if(app.wireless!=(wifi==bt?preferWifi:wifi))throw new AssertionError("Wrong startup connection");
+     if(!app.charges[0].equals(wifi?"70":"")||!app.charges[1].equals(bt?"40":""))throw new AssertionError("Wrong battery");
+     if(wifi&&bt){
+      app.expire[0].run();
+      if(app.linkStates[1]!=Main.OK)throw new AssertionError("Bluetooth expired with Wi-Fi");
+     }
+    }
+   }
+  }
+  app.host=host;app.mac=mac;app.wireless=previous;
+  app.prefs.edit().putString("ip",host).putString("bt",mac).apply();
+  app.expire[0].run();app.expire[1].run();
+ }
  static void load(Main app){
+  checkConnections(app);
   app.small=app.getIntent().getBooleanExtra("small",false);
   Bitmap source=Bitmap.createBitmap(384,203,Bitmap.Config.ARGB_8888);
   app.source=source;

@@ -188,12 +188,39 @@ public class Main extends Activity {
   return notice;
  }
  TextView wifiState,btState,wifiBattery,btBattery;
- int linkState=INFO;
- final Runnable expire=()->{linkState=INFO;refreshLink();};
- void showLink(int state){
-  main.removeCallbacks(expire);
-  linkState=state;refreshLink();
-  if(state==OK)main.postDelayed(expire,60000);
+ final int[] linkStates={INFO,INFO};
+ final String[] charges={"",""},hints={"",""};
+ final Runnable[] expire={()->setLink(0,INFO,"",""),()->setLink(1,INFO,"","")};
+ StartupChecks startup;
+ void setLink(int i,int state,String power,String hint){
+  main.removeCallbacks(expire[i]);
+  linkStates[i]=state;hints[i]=hint;
+  charges[i]=power.matches("[0-9]{1,2}|100")?power:"";
+  refreshLink();
+  if(state==OK)main.postDelayed(expire[i],60000);
+ }
+ void showLink(int state){setLink(wireless?0:1,state,"","");}
+ void startChecks(){
+  startup=new StartupChecks(this);
+  setLink(0,WORKING,"","");setLink(1,WORKING,"","");
+  startup.start(host,mac);
+ }
+ void checked(boolean wifi,String address,String power,String hint){
+  int i=wifi?0:1;
+  if(!address.isEmpty()){
+   if(wifi)host=address;else mac=address;
+   prefs.edit().putString(wifi?"ip":"bt",address).apply();
+   setLink(i,OK,power,"");
+  }else setLink(i,PROBLEM,"",hint);
+  if(linkStates[wireless?0:1]==PROBLEM&&linkStates[wireless?1:0]==OK){
+   wireless=!wireless;refreshLink();
+  }
+  if(linkStates[0]!=WORKING&&linkStates[1]!=WORKING)startup=null;
+ }
+ void stopChecks(){
+  if(startup==null)return;
+  startup.cancel();startup=null;
+  for(int i=0;i<2;i++)if(linkStates[i]==WORKING)setLink(i,INFO,"","");
  }
  LinearLayout connectionTile(boolean isWifi,Runnable action){
   LinearLayout tile=box(false);
@@ -211,7 +238,7 @@ public class Main extends Activity {
   tap(tile,action);controls.add(tile);return tile;
  }
  /** Battery icon and percentage from the last printer check. Hidden when the printer did not report it. */
- void showBattery(TextView view,boolean connected){
+ void showBattery(TextView view,boolean connected,String battery){
   boolean known=connected&&!battery.isEmpty();
   view.setVisibility(known?View.VISIBLE:View.GONE);
   if(!known)return;
@@ -223,12 +250,12 @@ public class Main extends Activity {
  void refreshLink(){
   for(int i=0;i<2;i++){
    boolean isWifi=i==0,selected=wireless==isWifi;
-   int state=selected?linkState:INFO;
+   int state=linkStates[i];String battery=charges[i];
    TextView text=isWifi?wifiState:btState;
    LinearLayout view=isWifi?wifi:bt;
-   String detail=state==OK?"Connected":state==PROBLEM?"Not connected":state==WORKING?"Checking…":selected?"Tap to check":"Tap to connect";
+   String detail=state==OK?"Connected":state==PROBLEM?(hints[i].isEmpty()?"Not connected":hints[i]):state==WORKING?"Checking…":selected?"Tap to check":"Tap to connect";
    text.setText(detail);text.setTextColor(state==OK?GREEN:state==PROBLEM?RED:MUTED);
-   showBattery(isWifi?wifiBattery:btBattery,state==OK);
+   showBattery(isWifi?wifiBattery:btBattery,state==OK,battery);
    view.setContentDescription((isWifi?"Wi-Fi":"Bluetooth")+", "+detail
     +(state==OK&&!battery.isEmpty()?", battery "+battery+"%":""));
    view.setSelected(selected);view.setBackground(tab(selected));
@@ -686,6 +713,15 @@ public class Main extends Activity {
  }
  Updates updates;
  boolean checking,manualCheck;
+ long lastCheck;
+ @Override protected void onStart(){
+  super.onStart();
+  long now=SystemClock.elapsedRealtime();
+  if(!busy&&startup==null&&(lastCheck==0||now-lastCheck>=60000)){
+   lastCheck=now;
+   startChecks();
+  }
+ }
  @Override protected void onResume(){
   super.onResume();
   long elapsed=System.currentTimeMillis()-prefs.getLong("lastUpdateCheck",0);
@@ -761,7 +797,7 @@ public class Main extends Activity {
  void connect(String ip){wireless=true;host=ip;refresh();job("Check");}
  void find(){
   if(busy)return;
-  busy=true;wireless=true;showLink(WORKING);refresh();message("Finding printers…",WORKING);
+  stopChecks();busy=true;wireless=true;showLink(WORKING);refresh();message("Finding printers…",WORKING);
   new Thread(()->{
    Set<String> found=new LinkedHashSet<>();
    try{found.addAll(new WifiPrinter(this).discover(host));}catch(Exception ignored){}
@@ -785,10 +821,11 @@ public class Main extends Activity {
   if(request==3&&allowed())paired();else message("Allow nearby devices to use Bluetooth.",PROBLEM);
  }
  void paired(){
+  if(busy)return;stopChecks();
   if(!allowed()){requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"},3);return;}
   BluetoothAdapter a=BluetoothAdapter.getDefaultAdapter();
   if(a==null){message("This phone does not have Bluetooth.",PROBLEM);return;}
-  if(!a.isEnabled()){if(!wireless)showLink(PROBLEM);bluetoothHelp("Turn on Bluetooth","Turn it on in phone settings, then come back.");return;}
+  if(!a.isEnabled()){setLink(1,PROBLEM,"","Bluetooth off");bluetoothHelp("Turn on Bluetooth","Turn it on in phone settings, then come back.");return;}
   Set<BluetoothDevice> devices=a.getBondedDevices();
   if(devices==null||devices.isEmpty()){bluetoothHelp("Pair your Zebra first","Pair the printer in phone settings, then come back.");return;}
   LinearLayout body=sheet("Choose your Zebra","Printers and devices paired with this phone.");
@@ -805,9 +842,12 @@ public class Main extends Activity {
    catch(ActivityNotFoundException e){message("Open Bluetooth in your phone settings.",PROBLEM);}
   });
  }
+ BluetoothSocket bluetoothSocket(String address)throws IOException{
+  return BluetoothAdapter.getDefaultAdapter().getRemoteDevice(address).createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"));
+ }
  Printer open()throws Exception{
   if(wireless)return new WifiPrinter(this).connect(host);
-  BluetoothSocket socket=BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mac).createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"));
+  BluetoothSocket socket=bluetoothSocket(mac);
   Runnable timeout=()->{try{socket.close();}catch(Exception ignored){}};
   main.postDelayed(timeout,15000);
   try{socket.connect();return new Printer(socket,socket.getInputStream(),socket.getOutputStream());}
@@ -816,7 +856,6 @@ public class Main extends Activity {
 
  boolean custom,inverted;
  int turns;
- String battery="";
  LinearLayout customButton;
  ImageView addRoll;
  RollArt customArt;
@@ -1134,6 +1173,7 @@ public class Main extends Activity {
  void job(String task){job(task,count,0,label);}
  void job(String task,int total,int rest,Bitmap art){
   if(busy)return;
+  stopChecks();
   boolean guide=task.equals("Guide"),printing=guide||task.equals("Print");
   if((printing||task.equals("Feed"))&&custom&&!prefs.contains("pitch")){promptCalibration();return;}
   if(task.equals("Check")&&custom&&!prefs.contains("pitch")){message("Calibrate the custom roll after loading.",PROBLEM);return;}
@@ -1152,7 +1192,7 @@ public class Main extends Activity {
      p.identify();
      if(custom){p.customHeight=heightDots();p.customPitch=prefs.getInt("pitch",0);}
      String power=p.get("power.relative_state_of_charge");
-     main.post(()->{battery=power.matches("[0-9]{1,2}|100")?power:"";showLink(OK);});
+     main.post(()->setLink(wireless?0:1,OK,power,""));
      prefs.edit().putBoolean("wifi",wireless).putString(wireless?"ip":"bt",wireless?host:mac).apply();
      if(task.equals("Calibrate")){message("Calibrating…",WORKING);p.calibrate(marks);if(custom)prefs.edit().putInt("pitch",p.customPitch).apply();message("Roll calibrated",OK);}
      else if(task.equals("Retract")){p.ready(marks,true);p.send("! U1 REVERSE 24");message("Check the paper edge.");}
@@ -1183,5 +1223,5 @@ public class Main extends Activity {
    }
   }).start();
  }
- @Override protected void onDestroy(){main.removeCallbacks(expire);stop=true;close();super.onDestroy();}
+ @Override protected void onDestroy(){stopChecks();for(Runnable task:expire)main.removeCallbacks(task);stop=true;close();super.onDestroy();}
 }
