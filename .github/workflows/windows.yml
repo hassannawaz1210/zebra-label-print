@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['windows/**', '.github/workflows/windows.yml']
+    paths: ['windows/**', 'tests/SavedLabelsTest.cs', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -24,9 +24,9 @@ jobs:
           Write-Output $result
           if ($result -notlike 'Layout passed*') { throw "Layout test failed" }
           & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:SavedLabelsTest.exe "$env:GITHUB_WORKSPACE\tests\SavedLabelsTest.cs"
-          if ($LASTEXITCODE) { throw "Search test build failed" }
+          if ($LASTEXITCODE) { throw "Saved labels test build failed" }
           .\SavedLabelsTest.exe
-          if ($LASTEXITCODE) { throw "Search test failed" }
+          if ($LASTEXITCODE) { throw "Saved labels test failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-build
@@ -36,5 +36,6 @@ jobs:
             windows/preview-edit.png
             windows/preview-setup1.png
             windows/preview-search.png
+            windows/preview-save.png
           if-no-files-found: error
           retention-days: 5

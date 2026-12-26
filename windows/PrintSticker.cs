@@ -953,12 +953,13 @@ partial class Sticker : Form {
   dimension=Txt(left,Active.Describe(),315,6,234,42,10,muted);dimension.TextAlign=ContentAlignment.MiddleRight;
   canvas=Put(left,new PreviewPanel{BackColor=pale,Cursor=Cursors.Hand},18,52,532,318);canvas.Paint+=DrawPreview;EnableMovement();
   actions=Put(left,new Panel(),18,378,532,40);
-  open=Btn(actions,"Open image",0,0,130,36,Browse);
-  open.Width=112;
-  Btn(actions,"Paste",120,0,72,36,Paste);
-  rotate=Btn(actions,"Rotate 90°",332,0,106,36,delegate{turns=(turns+1)%4;source.RotateFlip(RotateFlipType.Rotate90FlipNone);RefreshImage();});rotate.Enabled=false;
-  tips.SetToolTip(Btn(actions,"Saved labels",200,0,112,36,delegate{LibraryDialog();}),"Save this label or reopen an earlier one");
-  Btn(actions,"Export",446,0,86,36,delegate{if(label==null){Status("Choose an image first.");return;}using(var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName="Sticker.png"})if(dlg.ShowDialog()==DialogResult.OK)try{label.Save(dlg.FileName,System.Drawing.Imaging.ImageFormat.Png);Status("Preview saved.");}catch(Exception ex){Status(ex.Message,true);}});
+  open=Btn(actions,"Open image",0,0,96,36,Browse);
+  Btn(actions,"Paste",102,0,60,36,Paste);
+  saveLabel=Btn(actions,"Save label",168,0,90,36,delegate{SaveLabelDialog();});
+  tips.SetToolTip(saveLabel,"Name this label and save it on this PC (Ctrl+S)");
+  rotate=Btn(actions,"Rotate 90°",374,0,88,36,delegate{turns=(turns+1)%4;source.RotateFlip(RotateFlipType.Rotate90FlipNone);RefreshImage();});rotate.Enabled=false;
+  tips.SetToolTip(Btn(actions,"Saved labels",264,0,96,36,delegate{LibraryDialog();}),"Find and reopen a saved label");
+  Btn(actions,"Export",468,0,64,36,delegate{if(label==null){Status("Choose an image first.");return;}using(var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName="Sticker.png"})if(dlg.ShowDialog()==DialogResult.OK)try{label.Save(dlg.FileName,System.Drawing.Imaging.ImageFormat.Png);Status("Preview saved.");}catch(Exception ex){Status(ex.Message,true);}});
   var right=Put(this,new Panel{BackColor=Color.White},604,86,288,424);
   settings=Put(right,new Panel(),0,0,288,344);
   choices=Put(settings,new Panel(),0,0,288,242);DrawRolls();
@@ -1026,7 +1027,8 @@ partial class Sticker : Form {
   };
   info=Txt(this,"",24,513,866,46,10,navy);
   Light("Not checked",muted);
-  KeyPreview=true;KeyDown+=delegate(object s,KeyEventArgs e){if(e.Control&&(e.KeyCode==Keys.V||e.KeyCode==Keys.O)){e.SuppressKeyPress=true;if(e.KeyCode==Keys.V)Paste(s,e);else Browse(s,e);}};
+  KeyPreview=true;KeyDown+=delegate(object s,KeyEventArgs e){if(e.Control&&(e.KeyCode==Keys.V||e.KeyCode==Keys.O)){e.SuppressKeyPress=true;if(e.KeyCode==Keys.V)Paste(s,e);else Browse(s,e);}
+   else if(e.KeyData==(Keys.Control|Keys.S)){e.SuppressKeyPress=true;SaveLabelDialog();}};
   AllowDrop=true;DragEnter+=delegate(object s,DragEventArgs e){if(!busy&&e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
   DragDrop+=delegate(object s,DragEventArgs e){Choose(((string[])e.Data.GetData(DataFormats.FileDrop))[0]);};
   FormClosing+=delegate(object s,FormClosingEventArgs e){if(busy){stopping=true;e.Cancel=true;}};
