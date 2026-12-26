@@ -19,9 +19,10 @@ Choose **Custom roll** on Android or **Settings → Roll setup → Roll 3** on W
 
 ## Editing and printing
 
-- Tap **Saved** to keep or reopen a design on this device. The app saves the source and preview locally. Restoring a design resets the copy count to one. Delete it from Saved when you no longer need it.
-- Android shows **Undo**, **Redo** and **Invert** below the image controls. Windows has them in **Adjust**. Invert reverses black and white inside the image rectangle and leaves the surrounding paper white.
-- Use **Saved → Check barcode** to try reading the final preview. Before printing, the app warns if a barcode read from the source cannot be matched in the preview. This check targets a single code. A code that is unreadable in both images can go undetected. Always scan a real sticker before a batch.
+- Drag the image inside the sticker to move it. Double-click the sticker on Windows or tap **Center** on Android to return to the center. The dashed guide follows the artwork. Only the artwork prints.
+- Open **Saved labels** to reuse a design on this device. Choose **Save label** on Android or **Saved labels → Save current label** on Windows to save your work. The app saves the source and preview locally. Restoring a design resets the copy count to one. Delete it from Saved labels when you no longer need it.
+- Android shows undo and redo arrows next to the preview caption and **Invert** alongside **Darkness**. Windows has them in **Adjust**. Invert reverses black and white inside the image rectangle and leaves the surrounding paper white.
+- **Check barcode** runs only when you choose it. Look beside **Center** on Android or above the preview on Windows. It tries to read a single code in the preview and compares it with the original if readable. The Print button skips barcode checks. Scan a physical test sticker before a batch.
 - Choose more than one copy to print one first, check the sticker and then print the remainder. After an interruption, count the physical stickers before choosing another quantity.
 - A battery percentage after a printer check is the last reported charge, when available.
 
