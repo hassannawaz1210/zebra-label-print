@@ -75,6 +75,12 @@ public class PrinterTest {
    verify(!sent.contains("~JC")&&sent.contains("^XA")==!mismatch);
    verify(sent.indexOf("^XA")==sent.lastIndexOf("^XA"));
   }
+  Printer custom=new Printer(null,null,null);
+  custom.customHeight=240;custom.customPitch=260;
+  custom.spacing(true,260);
+  for(int length:new int[]{199,226,239,269,500}){
+   try{custom.spacing(true,length);throw new AssertionError();}catch(Printer.PaperIssue expected){}
+  }
   for(int length:new int[]{214,226,235,238})Printer.checkSpacing(false,length);
   for(int length:new int[]{193,199,205})Printer.checkSpacing(true,length);
   for(int length:new int[]{0,199,213,239}){

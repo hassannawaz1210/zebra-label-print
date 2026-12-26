@@ -86,6 +86,12 @@ final class Printer implements Closeable {
  }
  static final class PaperIssue extends IOException{PaperIssue(String s){super(s);}}
  static void requirePaper(boolean ok,String message)throws IOException{if(!ok)throw new PaperIssue(message);}
+ int customHeight,customPitch;
+ void spacing(boolean gap,int length)throws IOException{
+  if(customHeight==0){checkSpacing(gap,length);return;}
+  requirePaper(length>=customHeight&&length<=customHeight+96&&
+   (customPitch==0||Math.abs(length-customPitch)<=8),"Check the custom roll size and calibrate it.");
+ }
  int ready(boolean small,boolean calibrating)throws IOException{
   String[] status=ask("~HS").split("\u0002");
   String[] a=status[1].split(","),b=status[2].split(",");
@@ -95,17 +101,19 @@ final class Printer implements Closeable {
   if(!calibrating){
    requirePaper(a[1].equals("0")&&a[2].equals("0"),"Check paper and resume the printer.");
    String sensor=get("media.sense_mode");
-   requirePaper(sensor.equals(small?"gap":"bar"),"Select the matching roll. The printer is set for "+(sensor.equals("bar")?"Full stripe.":"Edge marks."));
-   checkSpacing(small,length);
+   requirePaper(sensor.equals(small?"gap":"bar"),"Select the matching roll. The printer is set for "+(sensor.equals("bar")?"black marks.":"gaps."));
+   spacing(small,length);
   }
   return length;
  }
  void calibrate(boolean small)throws Exception{
   ready(small,true);
-  set("ezpl.label_length_max",small?"2":"3");
+  set("ezpl.label_length_max",customHeight>0?String.valueOf(1+(customHeight+32+202)/203):small?"2":"3");
   set("media.type","label");set("media.sense_mode",small?"gap":"bar");
   send("~JC");Thread.sleep(7000);
-  ready(small,false);
+  if(customHeight>0)customPitch=0;
+  int measured=ready(small,false);
+  if(customHeight>0)customPitch=measured;
   requirePaper("label".equals(get("media.type")),"Check the roll.");
   send("^XA^JUS^XZ");
  }

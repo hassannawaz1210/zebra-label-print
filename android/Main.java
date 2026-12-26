@@ -19,6 +19,7 @@ public class Main extends Activity {
  static final int NAVY=0xff0f2747,BLUE=0xff1560d4,PALE=0xffe8f0fd,WHITE=Color.WHITE,
   BACK=0xfff4f7fc,LINE=0xffd5dfed,MUTED=0xff53667f,OFF=0xff7288a6;
  static final int INFO=0,WORKING=1,OK=2,PROBLEM=3;
+ LinearLayout history;
  LinearLayout root,wifi,bt,wide,edge,tools,stepper;
  FrameLayout stage;
  View empty;
@@ -144,7 +145,7 @@ public class Main extends Activity {
    int state=selected?linkState:INFO;
    TextView text=isWifi?wifiState:btState;
    LinearLayout view=isWifi?wifi:bt;
-   String detail=state==OK?"✓ Connected":state==PROBLEM?"Not connected":state==WORKING?"Checking…":selected?"Tap to check":"Tap to connect";
+   String detail=state==OK?"✓ Connected"+battery:state==PROBLEM?"Not connected":state==WORKING?"Checking…":selected?"Tap to check":"Tap to connect";
    text.setText(detail);text.setTextColor(state==OK?0xff067247:state==PROBLEM?0xffb33120:MUTED);
    view.setContentDescription((isWifi?"Wi-Fi":"Bluetooth")+", "+detail);
    mark(view,selected);
@@ -152,7 +153,9 @@ public class Main extends Activity {
   }
  }
  void refresh(){
-  refreshLink();markRoll(wide,!small);markRoll(edge,small);
+  refreshLink();markRoll(wide,!custom&&!small);markRoll(edge,!custom&&small);
+  customButton.setText(custom?"✓ Custom roll · "+dimensions():prefs.contains("cw")?"Select custom roll":"+ Set up custom roll");
+  history.setVisibility(label==null?View.GONE:View.VISIBLE);buttons();
   for(View v:controls)enable(v,!busy);
   enable(minus,!busy&&count>1);enable(plus,!busy&&count<99);
   copies.setText(String.valueOf(count));copies.setContentDescription(count+(count==1?" sticker":" stickers"));
@@ -176,7 +179,7 @@ public class Main extends Activity {
   getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(WHITE);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   prefs=getSharedPreferences("label",0);host=prefs.getString("ip","");mac=prefs.getString("bt","");
-  small=prefs.getBoolean("small",true);wireless=prefs.getBoolean("wifi",true);
+  custom=prefs.getBoolean("custom",false);small=prefs.getBoolean("small",true);wireless=prefs.getBoolean("wifi",true);
 
   LinearLayout page=box(true);page.setBackgroundColor(BACK);
   put(page,header(),-1,-2,0,0,0,0,0);
@@ -208,23 +211,30 @@ public class Main extends Activity {
   sizeBar.setProgressTintList(ColorStateList.valueOf(BLUE));sizeBar.setThumbTintList(ColorStateList.valueOf(BLUE));
   sizeBar.setMin(20);controls.add(sizeBar);
   sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-   public void onProgressChanged(SeekBar bar,int value,boolean user){if(user)resize(value);}
+   public void onProgressChanged(SeekBar bar,int value,boolean user){if(user){resize(value);if(!bar.isPressed())record();}}
    public void onStartTrackingTouch(SeekBar bar){}
-   public void onStopTrackingTouch(SeekBar bar){}
+   public void onStopTrackingTouch(SeekBar bar){record();}
   });
   put(sizing,sizeBar,0,48,1,0,0,0,0);
   percentage=text("",14,BLUE,true);percentage.setGravity(Gravity.CENTER);
   percentage.setContentDescription("Reset image size to 100%");
-  tap(percentage,()->resize(100));controls.add(percentage);
+  tap(percentage,()->{resize(100);record();});controls.add(percentage);
   put(sizing,percentage,60,48,0,0,0,0,0);
   put(root,sizing,-1,-2,0,0,0,0,0);
   tools=box(false);
   put(tools,tile(Icon.IMAGE,"Replace",true,this::choose),0,-1,1,0,0,4,0);
   put(tools,tile(Icon.ROTATE,"Rotate",true,this::rotate),0,-1,1,4,0,4,0);
   put(tools,tile(Icon.DARKNESS,"Darkness",true,this::darkness),0,-1,1,4,0,4,0);
-  put(tools,tile(Icon.CENTER,"Center",true,()->position(0,0)),0,-1,1,4,0,0,0);
+  put(tools,tile(Icon.CENTER,"Center",true,()->{position(shift("x"),shift("y"));record();}),0,-1,1,4,0,0,0);
   put(root,tools,-1,-2,0,0,0,0,0);
 
+  LinearLayout extra=box(false);history=box(false);
+  undo=button("Undo",false);redo=button("Redo",false);invert=button("Invert",false);
+  tap(undo,()->travel(false));tap(redo,()->travel(true));tap(invert,this::flip);controls.add(invert);
+  for(Button btn:new Button[]{undo,redo,invert}){btn.setTextSize(14);put(history,btn,0,46,1,0,0,5,0);}
+  put(extra,history,0,-2,3,0,0,0,0);
+  Button savedLabels=button("Saved",false);savedLabels.setTextSize(14);controls.add(savedLabels);tap(savedLabels,this::library);
+  put(extra,savedLabels,0,46,1,0,0,0,0);put(root,extra,-1,-2,0,0,6,0,0);
   put(root,text("Which roll is loaded?",17,NAVY,true),-1,-2,0,0,22,0,0);
   put(root,text("Match the black marks on the back of the paper.",14,MUTED,false),-1,-2,0,0,3,0,10);
   LinearLayout rolls=box(false);
@@ -232,6 +242,9 @@ public class Main extends Activity {
   edge=put(rolls,roll("Edge marks","30 × 22.5 mm","Short marks on one side",true),0,-1,1,5,0,0,0);
   put(root,rolls,-1,-2,0,0,0,0,0);
 
+  customButton=button("",false);
+  tap(customButton,()->{if(custom||!prefs.contains("cw"))customRoll();else{setRoll(2);promptCalibration();}});
+  controls.add(customButton);put(root,customButton,-1,48,0,0,10,0,0);
   setContentView(page);refresh();
   boolean saved=!(wireless?host:mac).isEmpty();
   message(wireless?(saved?"Tap Wi-Fi to connect to your printer":"Tap Wi-Fi to find your printer")
@@ -271,8 +284,7 @@ public class Main extends Activity {
   print=put(bar,button("Print",true),0,56,1,0,0,0,0);print.setTextSize(19);
   tap(print,()->{
    if(label==null)return;
-   if(count>1)confirm("Print "+count+" stickers?","You can stop between stickers.","Print",()->job("Print"));
-   else job("Print");
+   barcode(false);
   });
   put(all,bar,-1,-2,0,0,0,0,0);return all;
  }
@@ -289,14 +301,14 @@ public class Main extends Activity {
 
  // ---- Image ----
  void select(boolean value){
-  if(value==small)return;
-  small=value;prefs.edit().putBoolean("small",value).apply();fit();refresh();
+  if(!custom&&value==small)return;
+  setRoll(value?1:0);
   message("Selected "+(small?"Edge marks":"Full stripe")+".");
   promptCalibration();
  }
  void promptCalibration(){
-  String name=small?"Edge marks":"Full stripe";
-  String hint=small?"Check for short marks at the edge.":"Check for a stripe across the entire roll.";
+  String name=rollName();
+  String hint=custom?"Check "+dimensions()+" and "+(small?"gaps.":"black stripes."):small?"Check for short marks at the edge.":"Check for a stripe across the entire roll.";
   confirm("Calibrate "+name+"?",hint+" Several stickers may feed. Cancel to keep the selection without moving paper.","Calibrate now",()->job("Calibrate"));
  }
  void choose(){
@@ -314,13 +326,18 @@ public class Main extends Activity {
    try(InputStream in=getContentResolver().openInputStream(data.getData())){
     Bitmap next=BitmapFactory.decodeStream(in,null,o);if(next==null)throw new IOException();source=next;
    }
-   count=1;fit();
+   count=1;turns=0;inverted=false;fit();resetHistory();
   }catch(Exception e){message("Could not open that image.",PROBLEM);}
  }
  void rotate(){
   if(source==null)return;
-  Matrix m=new Matrix();m.postRotate(90);
-  source=Bitmap.createBitmap(source,0,0,source.getWidth(),source.getHeight(),m,true);fit();
+  turn(1);fit();record();
+ }
+ void turn(int steps){
+  if(steps==0)return;
+  turns=(turns+steps)%4;
+  Matrix m=new Matrix();m.postRotate(90*steps);
+  source=Bitmap.createBitmap(source,0,0,source.getWidth(),source.getHeight(),m,true);
  }
  Placement placement;
  LinearLayout sizing;
@@ -362,9 +379,9 @@ public class Main extends Activity {
  }
  void describePosition(){
   if(placement==null)return;
-  String size=small?"30 × 22.5 mm":"48 × 25.4 mm";
+  String size=dimensions();
   String hint="Drag or pinch";
-  int x=placement.x,y=placement.y;
+  int x=placement.x-shift("x"),y=placement.y-shift("y");
   if(x!=0||y!=0){
    hint=String.format(Locale.getDefault(),"%s %.1f mm   %s %.1f mm",
      x<0?"←":"→",Math.abs(x)/8f,y<0?"↑":"↓",Math.abs(y)/8f);
@@ -393,7 +410,7 @@ public class Main extends Activity {
     pinch.onTouchEvent(e);
     if(pinching){
      if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){
-      tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
+      record();tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
      }
      return true;
     }
@@ -413,12 +430,12 @@ public class Main extends Activity {
      if(!moved&&dx*dx+dy*dy>slop*slop)moved=true;
      if(moved)position(startX+Math.round(dx/scale),startY+Math.round(dy/scale));
      if(e.getActionMasked()==MotionEvent.ACTION_UP){
-      tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
+      record();tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
       if(!moved)v.performClick();
      }
      return true;
     case MotionEvent.ACTION_CANCEL:
-     tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
+     record();tracking=false;v.getParent().requestDisallowInterceptTouchEvent(false);
      return true;
     default:return tracking;
    }
@@ -427,10 +444,10 @@ public class Main extends Activity {
  void fit(){fit(false);}
  void fit(boolean keepPosition){
   if(source==null)return;
-  int w=small?240:384,h=small?180:203;
+  int w=widthDots(),h=heightDots();
   if(!keepPosition){
    label=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-   bounds=imageBounds();zoom=100;
+   bounds=inverted?new Rect(0,0,source.getWidth(),source.getHeight()):imageBounds();zoom=100;
    baseScale=Math.min((w-32f)/source.getWidth(),(h-24f)/source.getHeight());
    float limit=Math.min((w-16f)/bounds.width(),(h-16f)/bounds.height());
    maxZoom=Math.max(100,Math.min(300,(int)(100*limit/baseScale)));
@@ -440,15 +457,18 @@ public class Main extends Activity {
   float scale=baseScale*zoom/100f;
   float x=bounds.width()*scale/2,y=bounds.height()*scale/2;
   Canvas c=new Canvas(label);c.drawColor(WHITE);
-  c.drawBitmap(source,bounds,new RectF(w/2f-x,h/2f-y,w/2f+x,h/2f+y),new Paint(Paint.FILTER_BITMAP_FLAG));
+  RectF image=new RectF(w/2f-x,h/2f-y,w/2f+x,h/2f+y);
+  c.drawBitmap(source,bounds,image,new Paint(Paint.FILTER_BITMAP_FLAG));
   int[] px=new int[w*h];label.getPixels(px,0,w,0,0,w,h);
   for(int i=0;i<px.length;i++){
-   int v=px[i];px[i]=(Color.red(v)*30+Color.green(v)*59+Color.blue(v)*11)<100*threshold?Color.BLACK:WHITE;
+   int v=px[i];boolean black=(Color.red(v)*30+Color.green(v)*59+Color.blue(v)*11)<100*threshold;
+   if(inverted&&image.contains(i%w+.5f,i/w+.5f))black=!black;
+   px[i]=black?Color.BLACK:WHITE;
   }
   Placement old=placement;
   placement=new Placement(px,w,h);
   if(keepPosition&&old!=null)position(old.x,old.y);
-  else position(0,0);
+  else position(shift("x"),shift("y"));
   if(!keepPosition)refresh();
  }
  void darkness(){
@@ -461,13 +481,13 @@ public class Main extends Activity {
   s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
    public void onProgressChanged(SeekBar bar,int value,boolean user){threshold=value+20;fit(true);sample.show(label);}
    public void onStartTrackingTouch(SeekBar bar){}
-   public void onStopTrackingTouch(SeekBar bar){}
+   public void onStopTrackingTouch(SeekBar bar){record();}
   });
   put(body,s,-1,48,0,0,0,0,0);
   LinearLayout ends=box(false);put(ends,text("Lighter",13,MUTED,false),0,-2,1,12,0,0,0);
   put(ends,text("Darker",13,MUTED,false),-2,-2,0,0,0,12,0);put(body,ends,-1,-2,0,0,0,0,16);
   LinearLayout row=box(false);Button reset=button("Reset",false),done=button("Done",true);
-  reset.setOnClickListener(v->s.setProgress(135));done.setOnClickListener(v->close());
+  reset.setOnClickListener(v->{s.setProgress(135);record();});done.setOnClickListener(v->close());
   put(row,reset,0,52,1,0,0,5,0);put(row,done,0,52,1,5,0,0,0);put(body,row,-1,-2,0,0,0,0,0);
  }
 
@@ -553,11 +573,12 @@ public class Main extends Activity {
   });
  }
  void settings(){
-  String name=small?"Edge marks":"Full stripe";
+  String name=rollName();
   LinearLayout b=sheet("Printer settings","");
   option(b,Icon.CHECK,"Check printer","See if it is ready to print",()->job("Check"));
   option(b,Icon.EDIT,"Wi-Fi address",host.isEmpty()?"Not set":host,this::manual);
-  option(b,Icon.DARKNESS,"Darkness","Make the image lighter or darker",this::darkness);
+  option(b,Icon.CENTER,"Align this roll",name,this::align);
+  option(b,Icon.EDIT,"Custom roll","Set sticker size and sensor",this::customRoll);
   option(b,Icon.CALIBRATE,"Calibrate selected roll",name+" · after changing rolls",
    this::promptCalibration);
   option(b,Icon.FEED,"Feed one sticker","Move the paper forward",
@@ -639,14 +660,206 @@ public class Main extends Activity {
   catch(Exception e){timeout.run();throw e;}finally{main.removeCallbacks(timeout);}
  }
 
+ boolean custom,inverted;
+ int turns;
+ String battery="";
+ Button customButton,undo,redo,invert;
+ final Deque<int[]> past=new ArrayDeque<>(),future=new ArrayDeque<>();
+ int[] last;
+ int rollIndex(){return custom?2:small?1:0;}
+ String rollName(){return custom?"Custom roll":small?"Edge marks":"Full stripe";}
+ int widthDots(){return custom?prefs.getInt("cw",0):small?240:384;}
+ int heightDots(){return custom?prefs.getInt("ch",0):small?180:203;}
+ String dimensions(){return String.format(Locale.US,"%.1f × %.1f mm",widthDots()/8f,heightDots()/8f).replace(".0 "," ");}
+ String rollKey(){return "roll"+rollIndex()+"."+widthDots()+"."+heightDots()+"."+small;}
+ int shift(String axis){return prefs.getInt(rollKey()+axis,0);}
+ void setRoll(int index){
+  custom=index==2;small=custom?prefs.getBoolean("gap",true):index==1;
+  prefs.edit().putBoolean("custom",custom).putBoolean("small",small).apply();
+  fit();resetHistory();refresh();
+ }
+ EditText number(LinearLayout body,String title,int dots){
+  put(body,text(title,14,NAVY,true),-1,-2,0,0,4,0,0);
+  EditText field=new EditText(this);field.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+  if(dots>0)field.setText(String.valueOf(dots/8f));
+  return put(body,field,-1,48,0,0,0,0,6);
+ }
+ int dots(EditText field){
+  try{return Math.round(Float.parseFloat(field.getText().toString().replace(',','.'))*8);}
+  catch(Exception e){return 0;}
+ }
+ void customRoll(){
+  LinearLayout b=sheet("Custom roll","Measure the white sticker only. Save now and calibrate after loading.");
+  EditText width=number(b,"Width across the roll (12–48 mm)",prefs.getInt("cw",0));
+  EditText height=number(b,"Height along the feed (10–100 mm)",prefs.getInt("ch",0));
+  RadioGroup type=new RadioGroup(this);
+  for(String name:new String[]{"Gaps between stickers","Full black stripes"}){
+   RadioButton button=new RadioButton(this);button.setText(name);button.setId(View.generateViewId());type.addView(button);
+  }
+  type.check(type.getChildAt(prefs.getBoolean("gap",true)?0:1).getId());put(b,type,-1,-2,0,0,0,0,10);
+  actions(b,"Save roll",()->{
+   int w=dots(width),h=dots(height);
+   if(w<96||w>384){width.setError("Enter 12 to 48 mm");return;}
+   if(h<80||h>800){height.setError("Enter 10 to 100 mm");return;}
+   boolean gap=type.getCheckedRadioButtonId()==type.getChildAt(0).getId();
+   SharedPreferences.Editor edit=prefs.edit();
+   if(w!=prefs.getInt("cw",0)||h!=prefs.getInt("ch",0)||gap!=prefs.getBoolean("gap",true))edit.remove("pitch");
+   edit.putInt("cw",w).putInt("ch",h).putBoolean("gap",gap).apply();
+   close();setRoll(2);message("Custom roll selected. Calibrate after loading.");
+  });
+ }
+ void align(){align(new int[]{shift("x"),shift("y")});}
+ int[] pendingGuide;
+ void align(int[] offset){
+  LinearLayout b=sheet("Align "+rollName(),"Correct a consistent printing shift on this roll. Each tap moves 0.25 mm.");
+
+  for(int k=0;k<2;k++){
+   final int axis=k;
+   LinearLayout row=box(false);row.setGravity(Gravity.CENTER_VERTICAL);
+   Button less=button(k==0?"Left":"Up",false),more=button(k==0?"Right":"Down",false);
+   TextView value=text("",13,NAVY,true);value.setGravity(Gravity.CENTER);
+   Runnable show=()->value.setText(String.format(Locale.US,"%.2f mm",offset[axis]/8f));
+   less.setOnClickListener(v->{offset[axis]=Math.max(-32,offset[axis]-2);show.run();});
+   more.setOnClickListener(v->{offset[axis]=Math.min(32,offset[axis]+2);show.run();});
+   show.run();put(row,less,0,48,1,0,0,0,0);put(row,value,0,-2,1,0,0,0,0);put(row,more,0,48,1,0,0,0,0);
+   put(b,row,-1,-2,0,0,0,0,10);
+  }
+  option(b,Icon.PRINTER,"Print alignment guide","Print one sticker using these adjustments",()->guide(offset));
+  actions(b,"Save",()->{
+   int dx=offset[0]-shift("x"),dy=offset[1]-shift("y");
+   prefs.edit().putInt(rollKey()+"x",offset[0]).putInt(rollKey()+"y",offset[1]).apply();
+   if(placement!=null)position(placement.x+dx,placement.y+dy);
+   resetHistory();close();message("Alignment saved for "+rollName()+".");
+  });
+ }
+ void guide(int[] offset){
+  int w=widthDots(),h=heightDots();
+  Bitmap guide=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  Canvas canvas=new Canvas(guide);canvas.drawColor(WHITE);
+  Paint ink=new Paint();ink.setStrokeWidth(2);ink.setStyle(Paint.Style.STROKE);
+  canvas.translate(offset[0],offset[1]);
+  canvas.drawRect(34,34,w-34,h-34,ink);
+  canvas.drawLine(w/2-10,h/2,w/2+10,h/2,ink);canvas.drawLine(w/2,h/2-10,w/2,h/2+10,ink);
+  pendingGuide=offset;job("Guide",1,0,guide);
+ }
+ int[] snapshot(){return new int[]{threshold,zoom,turns,inverted?1:0,placement.x,placement.y};}
+ void buttons(){
+  if(undo==null)return;
+  enable(undo,!busy&&!past.isEmpty());enable(redo,!busy&&!future.isEmpty());
+  invert.setText(inverted?"✓ Invert":"Invert");
+ }
+ void resetHistory(){past.clear();future.clear();last=placement==null?null:snapshot();buttons();}
+ void record(){
+  if(placement==null)return;
+  int[] next=snapshot();
+  if(last!=null&&!Arrays.equals(last,next)){past.push(last);if(past.size()>50)past.removeLast();future.clear();}
+  last=next;buttons();
+ }
+ void travel(boolean forward){
+  Deque<int[]> from=forward?future:past;
+  if(from.isEmpty())return;
+  (forward?past:future).push(last);int[] state=from.pop();
+  turn((state[2]-turns+4)%4);threshold=state[0];inverted=state[3]==1;
+  fit();resize(state[1]);position(state[4],state[5]);last=snapshot();buttons();
+ }
+ void flip(){
+  int x=placement.x,y=placement.y,z=zoom;
+  inverted=!inverted;fit();resize(z);position(x,y);record();
+ }
+ void barcode(boolean manual){
+  if(label==null)return;
+  busy=true;refresh();message("Checking image…",WORKING);
+  new Thread(()->{
+   String original=null,result=null;
+   boolean failed=false;
+   try{original=Barcode.read(source);result=Barcode.read(label);}catch(RuntimeException e){failed=true;}
+   boolean ok=result!=null&&(original==null||original.equals(result)),warn=failed||original!=null&&!ok;
+   main.post(()->{
+    if(isDestroyed()||isFinishing())return;
+    busy=false;refresh();
+    String problem="Could not verify the barcode. Try enlarging it or adjusting darkness.";
+    if(manual){message(ok?"Barcode readable in preview. Scan a test sticker to confirm.":problem,ok?OK:PROBLEM);return;}
+    message(ok?"Barcode readable in preview.":"Image ready.");
+    if(warn)confirm("Check barcode",problem,"Continue",this::printOptions);
+    else printOptions();
+   });
+  }).start();
+ }
+ void printOptions(){
+  if(count==1){job("Print");return;}
+  int copies=count;
+  LinearLayout b=sheet("Print "+copies+" stickers?","You can stop between stickers.");
+  option(b,Icon.CHECK,"Print one first","Check it before printing the rest",()->job("Print",1,copies-1,label));
+  actions(b,"Print all",()->{close();job("Print");});
+ }
+ void library(){
+  LinearLayout b=sheet("Saved labels","Stored on this phone. Each label opens with one copy.");
+  if(label!=null){
+   option(b,Icon.IMAGE,"Save current label","Keep the image, roll and adjustments",this::saveLabel);
+   option(b,Icon.CHECK,"Check barcode","Read the black and white preview",()->barcode(true));
+  }
+  File[] files=getFilesDir().listFiles((dir,name)->name.matches("label[0-9]+[.]preview"));
+  if(files==null||files.length==0){put(b,text("No saved labels yet.",15,MUTED,false),-1,-2,0,0,16,0,8);return;}
+  Arrays.sort(files,Collections.reverseOrder());
+  for(File file:files){
+   String id=file.getName().split("[.]")[0];
+   LinearLayout row=box(false);row.setGravity(Gravity.CENTER_VERTICAL);
+   ImageView img=new ImageView(this);img.setImageBitmap(BitmapFactory.decodeFile(file.getPath()));
+   put(row,img,74,56,0,0,0,10,0);
+   TextView title=text(prefs.getString(id,"Label"),15,NAVY,true);
+   put(row,title,0,-2,1,0,0,4,0);
+   Button remove=button("Delete",false);
+   tap(remove,()->confirm("Delete saved label?","The original image stays on your phone.","Delete",()->{
+    file.delete();deleteFile(id+".png");prefs.edit().remove(id).remove(id+".state").apply();library();
+   }));
+   put(row,remove,-2,48,0,0,0,0,0);tap(row,()->loadLabel(id));put(b,row,-1,-2,0,0,6,0,6);
+  }
+ }
+ void saveLabel(){
+  LinearLayout b=sheet("Save label","Give this design a name.");
+  EditText name=new EditText(this);name.setHint("Label name");name.setSingleLine(true);
+  put(b,name,-1,52,0,0,0,0,12);
+  actions(b,"Save",()->{
+   String title=name.getText().toString().trim();
+   if(title.isEmpty()){name.setError("Enter a name");return;}
+   writeLabel(name,title);
+  });
+ }
+ void writeLabel(EditText name,String title){
+   String id="label"+System.currentTimeMillis();
+   try(FileOutputStream image=openFileOutput(id+".png",0);FileOutputStream thumb=openFileOutput(id+".preview",0)){
+    if(!source.compress(Bitmap.CompressFormat.PNG,100,image)||!label.compress(Bitmap.CompressFormat.PNG,100,thumb))throw new IOException();
+    String state=rollKey()+","+threshold+","+zoom+","+inverted+","+(placement.x-shift("x"))+","+(placement.y-shift("y"));
+    prefs.edit().putString(id,title).putString(id+".state",state).apply();close();message("Label saved.",OK);
+   }catch(IOException e){deleteFile(id+".png");deleteFile(id+".preview");name.setError("Could not save label");}
+ }
+ void loadLabel(String id){
+  close();
+  try{
+   String[] a=prefs.getString(id+".state","").split(",");
+   int index=a[0].charAt(4)-'0';
+   if(index==2&&!a[0].equals("roll2."+prefs.getInt("cw",0)+"."+prefs.getInt("ch",0)+"."+prefs.getBoolean("gap",true))){
+    message("Restore this label’s custom roll size first.",PROBLEM);return;
+   }
+   Bitmap next=BitmapFactory.decodeFile(getFileStreamPath(id+".png").getPath());
+   if(next==null)throw new IOException();
+   source=next;turns=0;count=1;threshold=Integer.parseInt(a[1]);inverted=Boolean.parseBoolean(a[3]);
+   setRoll(index);resize(Integer.parseInt(a[2]));position(Integer.parseInt(a[4])+shift("x"),Integer.parseInt(a[5])+shift("y"));
+   resetHistory();message("Check that "+rollName()+" is loaded.");
+  }catch(Exception e){message("Could not open saved label.",PROBLEM);}
+ }
+
  // ---- Printer jobs ----
- void job(String task){
+ void job(String task){job(task,count,0,label);}
+ void job(String task,int total,int rest,Bitmap art){
   if(busy)return;
-  boolean printing=task.equals("Print");
-  if(printing&&label==null)return;
+  boolean guide=task.equals("Guide"),printing=guide||task.equals("Print");
+  if((printing||task.equals("Feed"))&&custom&&!prefs.contains("pitch")){promptCalibration();return;}
+  if(task.equals("Check")&&custom&&!prefs.contains("pitch")){message("Calibrate the custom roll after loading.",PROBLEM);return;}
+  if(printing&&art==null)return;
   if(wireless&&host.isEmpty()){find();return;}
   if(!wireless&&(!allowed()||mac.isEmpty())){paired();return;}
-  int total=count;Bitmap art=label;boolean marks=small;
+  boolean marks=small;
   busy=true;stop=false;batch=printing&&total>1;
   showLink(WORKING);halt.setText("Stop");enable(halt,true);refresh();message("Checking printer…",WORKING);
   new Thread(()->{
@@ -656,9 +869,11 @@ public class Main extends Activity {
     main.postDelayed(timeout,20000);
     try{
      p.identify();
-     main.post(()->showLink(OK));
+     if(custom){p.customHeight=heightDots();p.customPitch=prefs.getInt("pitch",0);}
+     String power=p.get("power.relative_state_of_charge");
+     main.post(()->{battery=power.matches("[0-9]{1,2}|100")?"  ▰ "+power+"%":"";showLink(OK);});
      prefs.edit().putBoolean("wifi",wireless).putString(wireless?"ip":"bt",wireless?host:mac).apply();
-     if(task.equals("Calibrate")){message("Calibrating…",WORKING);p.calibrate(marks);message("Roll calibrated",OK);}
+     if(task.equals("Calibrate")){message("Calibrating…",WORKING);p.calibrate(marks);if(custom)prefs.edit().putInt("pitch",p.customPitch).apply();message("Roll calibrated",OK);}
      else if(task.equals("Retract")){p.ready(marks,true);p.send("! U1 REVERSE 24");message("Check the paper edge.");}
      else if(task.equals("Feed")){p.ready(marks,false);p.send("~PH");message("Check that one sticker moved.");}
      else if(printing){
@@ -675,7 +890,15 @@ public class Main extends Activity {
     if(!(e instanceof Printer.PaperIssue))main.post(()->showLink(PROBLEM));
     String reason=e instanceof Printer.PaperIssue||e.getClass()==IOException.class?e.getMessage():"Check the printer connection.";
     message(printing?Printer.printError(e,done,total):reason,PROBLEM);
-   }finally{main.post(()->{busy=false;batch=false;refresh();});}
+   }finally{
+    int printed=done;
+    main.post(()->{
+     if(isDestroyed()||isFinishing())return;
+     busy=false;batch=false;if(printing&&!guide)count=1;refresh();
+     if(guide&&printed==1)align(pendingGuide);
+     if(printed==1&&rest>0&&!stop)confirm("Does it look right?","Print the remaining "+rest+" stickers?","Print "+rest,()->job("Print",rest,0,art));
+    });
+   }
   }).start();
  }
  @Override protected void onDestroy(){main.removeCallbacks(expire);stop=true;close();super.onDestroy();}

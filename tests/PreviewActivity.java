@@ -15,7 +15,22 @@ final class PreviewActivity {
   for(int i=0;i<27;i++)c.drawRect(95+i*7,55,97+i*7+i%4,112,ink);
   ink.setTextSize(22);ink.setTextAlign(Paint.Align.CENTER);ink.setFakeBoldText(true);
   c.drawText("SAMPLE",192,143,ink);
-  app.fit();
+  app.fit();app.resetHistory();
+  Barcode.read(source);
+  int center=app.label.getPixel(app.widthDots()/2,app.heightDots()/2);
+  app.flip();
+  if(app.label.getPixel(0,0)!=Color.WHITE||app.label.getPixel(app.widthDots()/2,app.heightDots()/2)==center)throw new AssertionError("Inversion");
+  app.travel(false);if(app.inverted)throw new AssertionError("Undo");
+  app.travel(true);if(!app.inverted)throw new AssertionError("Redo");
+  app.resize(70);app.position(3,4);app.writeLabel(new android.widget.EditText(app),"Test");
+  String[] saved=app.getFilesDir().list((dir,name)->name.endsWith(".preview"));
+  app.flip();app.loadLabel(saved[0].split("[.]")[0]);
+  if(!app.inverted||app.count!=1||app.zoom!=70||app.placement.x!=3)throw new AssertionError("Saved label");
+  app.flip();
+  app.prefs.edit().putInt("cw",280).putInt("ch",160).apply();
+  app.setRoll(2);
+  if(app.widthDots()!=280||app.heightDots()!=160)throw new AssertionError("Custom size");
+  app.setRoll(app.getIntent().getBooleanExtra("small",false)?1:0);
   int width=app.label.getWidth(),height=app.label.getHeight();
   int original=app.placement.right-app.placement.left;
   app.resize(50);
@@ -25,6 +40,6 @@ final class PreviewActivity {
   Placement a=app.placement;
   if(a.right-a.left<=original||a.right+a.x>width-Placement.MARGIN||a.top+a.y<Placement.MARGIN||
     app.label.getWidth()!=width||app.label.getHeight()!=height)throw new AssertionError("Sticker bounds changed");
-  app.fit();
+  app.fit();app.resetHistory();
  }
 }

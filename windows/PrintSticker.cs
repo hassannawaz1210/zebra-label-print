@@ -58,7 +58,7 @@ partial class Sticker : Form {
    for(int i=0;i<3;i++){
     var v=a[i+1].Split('|');var r=new Roll(v[0],v[1],int.Parse(v[2]),int.Parse(v[3]),int.Parse(v[4]));
     r.x=int.Parse(v[5]);r.y=int.Parse(v[6]);
-    if(r.w==384&&r.h==203&&r.sensor=="bar"&&r.pitch<203)r.pitch=226;
+    if(i==0&&r.w==384&&r.h==203&&r.sensor=="bar"&&r.pitch<203)r.pitch=226;
     if(r.w>=96&&r.w<=384&&r.h>=80&&r.h<=800&&Math.Abs(r.x)<=32&&Math.Abs(r.y)<=32&&(r.sensor=="bar"||r.sensor=="gap"))rolls[i]=r;
    }
    int n=int.Parse(a[0]);if(n>=0&&n<3&&rolls[n].w>0)current=n;
@@ -953,7 +953,7 @@ partial class Sticker : Form {
      if(ui.print.Text!="Print"||ui.print.ForeColor!=Color.White||ui.count.Value!=copies)throw new Exception("Print button");
     }
     for(int i=0;i<3;i++){ui.Style(i);Zpl(ui.label);}
-    ui.Barcode(true);
+    Decode(ui.label);
     int before=ui.label.GetPixel(192,101).R;ui.inverted=true;ui.RefreshImage();
     if(ui.label.GetPixel(192,101).R==before||ui.label.GetPixel(0,0).R!=255)throw new Exception("Invert");
     ui.Travel(false);if(ui.inverted)throw new Exception("Undo");

@@ -6,12 +6,17 @@ bt="$sdk/build-tools/33.0.0"
 jar="$sdk/platforms/android-33/android.jar"
 keys="${ZEBRA_KEY_DIR:-$HOME/.local/share/zebra-label-print}"
 mkdir -p ../dist
+reader=../dist/core.jar
+if [ ! -f "$reader" ]; then
+ curl -fsSL https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$reader"
+fi
+echo "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  $reader" | sha256sum -c -
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/classes"
 "$bt/aapt" package -f -M AndroidManifest.xml -S res -I "$jar" -F "$out/app.apk"
-javac -encoding UTF-8 --release 8 -cp "$jar" -d "$out/classes" *.java
-"$bt/d8" --release --min-api 26 --lib "$jar" --output "$out" "$out"/classes/app/zebralabelprint/mobile/*.class
+javac -encoding UTF-8 --release 8 -cp "$jar:$reader" -d "$out/classes" *.java
+"$bt/d8" --release --min-api 26 --lib "$jar" --output "$out" "$out"/classes/app/zebralabelprint/mobile/*.class "$reader"
 (cd "$out" && zip -q app.apk classes.dex)
 "$bt/zipalign" -f 4 "$out/app.apk" "$out/aligned.apk"
 umask 077
