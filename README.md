@@ -1,0 +1,33 @@
+# Zebra Label Print
+
+An independent label printing app for the Zebra ZQ610 Plus at 203 dpi. This project is unaffiliated with Zebra Technologies.
+
+[Windows download](https://github.com/hassannawaz1210/zebra-label-print/releases/latest/download/ZebraLabelPrint.exe) · [Android APK](https://github.com/hassannawaz1210/zebra-label-print/releases/latest/download/ZebraLabelPrint.apk)
+
+| Roll illustration | Sticker face | Detection |
+| --- | --- | --- |
+| Full stripe | 48 × 25.4 mm | Reflective black mark |
+| Edge marks | 30 × 22.5 mm | Gap between stickers |
+
+These profiles are for two specific stocks. Check dimensions and sensor position before using them with another roll. Selecting a roll fits the image without feeding paper. Calibration requires confirmation and can advance several labels. The search distance setting does not guarantee a maximum sticker count.
+
+## Android
+
+Install the APK on Android 8 or newer. Choose Wi-Fi on the same network as your printer. If broadcast discovery fails, enter the address in Settings. For Bluetooth, pair in Android settings first and allow nearby device access. Select the roll, open an image, check the preview and print one copy first. The phone connects directly to the printer. The first release has offline protocol tests but has not been tested on a physical phone.
+
+## Windows
+
+Use the portable EXE from a writable folder on Windows 10 or 11 with .NET Framework 4.8. The app supports Wi-Fi, paired Bluetooth Classic and USB. It expects a device profile in `%ProgramData%\PrintSticker\zebra.txt`. Create this plain text file locally with three lines in order.
+
+1. The printer serial number as reported by device.unique_id.
+2. The Wi-Fi adapter MAC address with colon separators.
+3. The Bluetooth MAC address with colon separators.
+
+Keep this file private. Existing installations reuse their profiles. Windows checks the latest release on launch and every four hours. Newer signed packages are applied on normal exit. The next launch runs the updated version. An update leaves the previous executable next to the app with the .previous extension. Failed downloads leave the app usable offline.
+
+## Build and test
+
+- Windows — run `windows/build.ps1` in PowerShell. The compiler and WinForms come with .NET Framework. Run `ZebraLabelPrint.exe --layout image.png proof` with a sample PNG to test the layout without hardware.
+- Android — set JAVA_HOME and ANDROID_HOME, put JDK 11 on PATH and install SDK platform 33 and build tools 33.0.0. Run `bash android/build.sh` with OpenSSL and zip installed. The first build creates a local signing identity under `~/.local/share/zebra-label-print`. Back it up privately. A different signing key cannot update an installed APK.
+- Offline tests — run `javac -d dist android/Printer.java tests/PrinterTest.java` and `java -cp dist app.zebralabelprint.mobile.PrinterTest` after building.
+- Releases — increase the assembly version, copy the Windows build into dist, then run `sh windows/package.sh` using the private release key. Publish the EXE, update package and APK in the same GitHub release. The updater verifies a 384-byte RSA SHA-256 signature over the complete executable before checking its assembly name and version. Forks must change the release URL and public modulus to their own. Never commit private keys or printer settings.

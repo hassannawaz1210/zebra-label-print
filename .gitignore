@@ -1,0 +1,10 @@
+/dist/
+*.apk
+*.exe
+*.p12
+*.jks
+*.pem
+*.key
+*.update
+*.idsig
+android/out/
