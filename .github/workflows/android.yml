@@ -127,7 +127,23 @@ jobs:
           for desc in ("Horizontal offset","Vertical offset"):
               assert node(view,desc).get("text")!=node(moved,desc).get("text")
           for editor in ("custom","copies","darkness","size"):
-              capture(editor)
+              before=capture(editor)
+              button={"custom":"Save roll","darkness":"Done"}.get(editor,"Apply")
+              entry=before.find(".//node[@text='"+button+"']")
+              assert entry is not None,editor
+              l,t,r,b=map(int,re.findall(r"[0-9]+",entry.get("bounds")))
+              assert b-t>=90,(editor,t,b)
+              if editor=="custom":
+                  box=node(before,"Drag the blue corner to resize the sticker")
+                  l,t,r,b=map(int,re.findall(r"[0-9]+",box.get("bounds")))
+                  x,y=int(l+0.71*(r-l)),int(t+0.83*(b-t))
+                  adb("input","swipe",str(x),str(y),str(x-36),str(y-20),"450")
+                  after=screen("custom-resized")
+                  for desc in ("Width across the roll (12–48 mm)","Height along the feed (10–100 mm)"):
+                      assert node(after,desc).get("text")!=node(before,desc).get("text")
+              elif editor=="darkness":
+                  adb("input","keyevent","4")
+                  assert adb("pidof","app.zebralabelprint.mobile").strip()
           PY
           adb shell pidof app.zebralabelprint.mobile
       - uses: actions/upload-artifact@v4

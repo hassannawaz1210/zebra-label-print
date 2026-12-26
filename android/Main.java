@@ -769,8 +769,10 @@ public class Main extends Activity {
   LinearLayout b=sheet("Custom roll","Measure the white sticker only, not the backing paper.");
   StickerSizer drawing=new StickerSizer(this);drawing.setBackground(shape(PALE,LINE,16));
   drawing.setContentDescription("Drag the blue corner to resize the sticker");
-  put(b,drawing,-1,Math.max(176,Math.min(240,getResources().getConfiguration().screenHeightDp*28/100)),0,0,0,0,6);
-  TextView spec=put(b,text("",13,MUTED,true),-1,-2,0,0,0,0,8);spec.setGravity(Gravity.CENTER);
+  // On short screens, keep Cancel and Save roll visible without scrolling.
+  int screen=getResources().getConfiguration().screenHeightDp;boolean compact=screen<=720;
+  put(b,drawing,-1,compact?136:Math.max(176,Math.min(240,screen*28/100)),0,0,0,0,compact?4:6);
+  TextView spec=put(b,text("",13,MUTED,true),-1,-2,0,0,0,0,compact?4:8);spec.setGravity(Gravity.CENTER);
   int decimal=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL;
   EditText width=valueRow(b,"Width (mm)","Width across the roll (12–48 mm)",decimal,Icon.MINUS,"Narrower",Icon.PLUS,"Wider",
    (field,sign)->field.setText(Alignment.mm(StickerSizer.clamp(drawing.w+sign*4,StickerSizer.MIN_W,StickerSizer.MAX_W))));
@@ -784,7 +786,7 @@ public class Main extends Activity {
    button.setTextSize(15);button.setTextColor(NAVY);button.setMinHeight(dp(48));button.setButtonTintList(ColorStateList.valueOf(BLUE));
    type.addView(button,new RadioGroup.LayoutParams(-1,-2));
   }
-  type.check(type.getChildAt(prefs.getBoolean("gap",true)?0:1).getId());put(b,type,-1,-2,0,0,0,0,10);
+  type.check(type.getChildAt(prefs.getBoolean("gap",true)?0:1).getId());put(b,type,-1,-2,0,0,0,0,compact?2:10);
   Runnable render=()->{
    int w=dots(width),h=dots(height);
    boolean goodWidth=w>=96&&w<=384,goodHeight=h>=80&&h<=800;
@@ -870,7 +872,9 @@ public class Main extends Activity {
    if(value<min||value>max){input.setError("Enter "+min+" to "+max);return;}
    close();apply.accept(value);
   });
-  input.requestFocus();input.selectAll();
+  // Keep the keyboard closed so Apply stays visible. Tapping the value selects it all.
+  sheet.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+  body.setFocusableInTouchMode(true);body.requestFocus();
  }
  int[] snapshot(){return new int[]{threshold,zoom,turns,inverted?1:0,placement.x,placement.y};}
  void buttons(){
